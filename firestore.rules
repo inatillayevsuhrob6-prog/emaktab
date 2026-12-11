@@ -22,8 +22,8 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+    function isNonAnonymous() {
+      return isSignedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
     function isOwner(userId) {
@@ -165,12 +165,12 @@ service cloud.firestore {
       allow get: if isOwner(userId);
       allow list: if false;
       allow create: if isOwner(userId) &&
-        isVerified() &&
+        isNonAnonymous() &&
         isValidUserVaultProfile(incoming(), userId) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isOwner(userId) &&
-        isVerified() &&
+        isNonAnonymous() &&
         isValidUserVaultProfile(incoming(), userId) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
@@ -185,13 +185,13 @@ service cloud.firestore {
         allow get: if isOwner(userId) && isValidId(accountId);
         allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isOwner(userId) &&
-          isVerified() &&
+          isNonAnonymous() &&
           isValidId(accountId) &&
           isValidEmaktabAccount(incoming(), userId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time;
         allow update: if isOwner(userId) &&
-          isVerified() &&
+          isNonAnonymous() &&
           isValidId(accountId) &&
           isValidEmaktabAccount(incoming(), userId) &&
           incoming().ownerId == existing().ownerId &&
@@ -214,14 +214,14 @@ service cloud.firestore {
         allow get: if isOwner(userId) && (settingId == 'groq' || settingId == 'scheduler');
         allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isOwner(userId) &&
-          isVerified() &&
+          isNonAnonymous() &&
           (
             (settingId == 'groq' && isValidGroqSettings(incoming(), userId)) ||
             (settingId == 'scheduler' && isValidSchedulerSettings(incoming(), userId))
           ) &&
           incoming().updatedAt == request.time;
         allow update: if isOwner(userId) &&
-          isVerified() &&
+          isNonAnonymous() &&
           incoming().ownerId == existing().ownerId &&
           incoming().updatedAt == request.time &&
           (
@@ -247,13 +247,13 @@ service cloud.firestore {
         allow get: if isOwner(userId) && isValidId(runId);
         allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isOwner(userId) &&
-          isVerified() &&
+          isNonAnonymous() &&
           isValidId(runId) &&
           isValidExecutionRun(incoming(), userId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time;
         allow update: if isOwner(userId) &&
-          isVerified() &&
+          isNonAnonymous() &&
           isValidId(runId) &&
           isValidExecutionRun(incoming(), userId) &&
           !(existing().status in ['completed', 'failed', 'stopped']) &&
@@ -271,7 +271,7 @@ service cloud.firestore {
         allow get: if isOwner(userId) && isValidId(activityId);
         allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isOwner(userId) &&
-          isVerified() &&
+          isNonAnonymous() &&
           isValidId(activityId) &&
           isValidActivityLog(incoming(), userId) &&
           incoming().createdAt == request.time;

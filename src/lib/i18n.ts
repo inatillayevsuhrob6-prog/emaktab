@@ -45,6 +45,47 @@ export interface Translations {
     strengthWeak: string;
     strengthMedium: string;
     strengthStrong: string;
+    googleTab: string;
+    loginTab: string;
+    signInMode: string;
+    registerMode: string;
+    savedGoogleLabel: string;
+    continueAsSavedGoogle: string;
+    switchGoogleAccount: string;
+    forgetSavedAccount: string;
+    loginOrEmailLabel: string;
+    loginOrEmailPlaceholder: string;
+    loginOrEmailHint: string;
+    accountPasswordLabel: string;
+    confirmAccountPasswordLabel: string;
+    fullNameOptionalLabel: string;
+    fullNamePlaceholder: string;
+    signInAccountBtn: string;
+    createAccountBtn: string;
+    creatingAccount: string;
+    accountPasswordMinLength: string;
+    accountPasswordMismatch: string;
+    rememberedLoginBtn: string;
+    stageTitles: [string, string, string];
+    stageDescs: [string, string, string];
+    nodeLabels: [string, string, string];
+    providerEnableTitle: string;
+    providerEnableSteps: [string, string, string];
+    openFirebaseConsoleBtn: string;
+    copyConsoleUrlBtn: string;
+    copiedUrlLabel: string;
+    orUseGoogleBtn: string;
+    workspaceOfflineTitle: string;
+    workspaceOfflineDesc: string;
+    retryConnectionBtn: string;
+    retryingConnectionBtn: string;
+    quickEnterGoogleBtn: string;
+    forgotVaultTitle: string;
+    resetVaultBtn: string;
+    resettingVaultBtn: string;
+    resetVaultHint: string;
+    switchToCreateHint: string;
+    signOutAndSwitch: string;
   };
   common: {
     save: string;
@@ -285,8 +326,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       securitySettings: 'Xavfsizlik',
     },
     auth: {
-      signInTitle: 'Xavfsiz boshqaruv markaziga kirish',
-      signInSubtitle: 'Ruxsat etilgan 30+ eMaktab hisoblaringizni boshqarish, kunlik avto-kirishni sozlash va jonli Playwright sessiyalarini kuzatish uchun kiring.',
+      signInTitle: 'Boshqaruv markaziga xavfsiz kirish',
+      signInSubtitle: 'Google hisobingiz yoki shaxsiy login va parolingiz bilan kiring — 30+ eMaktab hisoblarini boshqaring va jonli Playwright sessiyalarini kuzating.',
       signInWithGoogle: 'Google orqali kirish',
       signingIn: 'Kirilmoqda...',
       vaultSetupTitle: 'Asosiy ombor parolini yarating',
@@ -316,6 +357,55 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       strengthWeak: 'Zaif',
       strengthMedium: 'O‘rtacha',
       strengthStrong: 'Kuchli',
+      googleTab: 'Google hisob',
+      loginTab: 'Login / Parol',
+      signInMode: 'Kirish',
+      registerMode: 'Hisob yaratish',
+      savedGoogleLabel: 'Avval kirilgan Google hisob',
+      continueAsSavedGoogle: 'Shu Google hisob bilan kirish',
+      switchGoogleAccount: 'Boshqa Google hisob bilan kirish',
+      forgetSavedAccount: 'Tozalash',
+      loginOrEmailLabel: 'Login yoki Email',
+      loginOrEmailPlaceholder: 'suhrob7 yoki name@gmail.com',
+      loginOrEmailHint: 'Istalgan login (masalan: suhrob7) yoki haqiqiy email kiriting',
+      accountPasswordLabel: 'Kirish paroli',
+      confirmAccountPasswordLabel: 'Parolni tasdiqlang',
+      fullNameOptionalLabel: 'Ismingiz (ixtiyoriy)',
+      fullNamePlaceholder: 'Masalan: Suhrobjon',
+      signInAccountBtn: 'Hisobga kirish',
+      createAccountBtn: 'Yangi hisob yaratish',
+      creatingAccount: 'Hisob yaratilmoqda...',
+      accountPasswordMinLength: 'Kirish paroli kamida 6 ta belgidan iborat bo‘lishi kerak.',
+      accountPasswordMismatch: 'Kiritilgan kirish parollari mos kelmadi.',
+      rememberedLoginBtn: 'Oxirgi loginni to‘ldirish',
+      stageTitles: ['Moslashuvchan Kirish', 'AES-256 Ombor', 'Jonli eMaktab & AI'],
+      stageDescs: [
+        'Bir bosishda avvalgi Google hisob bilan davom eting yoki yangi login va parol yarating.',
+        'Barcha 30+ o‘quvchi parollari faqat sizning maxfiy ombor kalitingiz bilan shifrlanadi.',
+        'Har kuni avtomatik eMaktab kirishi, baholarni o‘tkazib ko‘rsatish va AI nazorati.',
+      ],
+      nodeLabels: ['01. Kirish', '02. AES-256', '03. eMaktab'],
+      providerEnableTitle: 'Login/Parol yaratishni Firebase Console’da yoqing (10 soniya)',
+      providerEnableSteps: [
+        'Quyidagi Firebase Console tugmasini bosing (Authentication → Sign-in method).',
+        '«Email/Password» qatorini tanlab yoqing (Enable) va Save bosing.',
+        'Shu yerga qaytib «Yangi hisob yaratish» tugmasini yana bosing.',
+      ],
+      openFirebaseConsoleBtn: 'Firebase Console’ni ochish',
+      copyConsoleUrlBtn: 'Havolani nusxalash',
+      copiedUrlLabel: 'Nusxalandi',
+      orUseGoogleBtn: 'Yoki hoziroq Google bilan kiring',
+      workspaceOfflineTitle: 'Bulutli baza bilan aloqa uzildi',
+      workspaceOfflineDesc: 'Cloud Firestore serveriga 10 soniyada ulanib bo‘lmadi (internet yoki brauzer himoyasi to‘sqinlik qilayotgan bo‘lishi mumkin).',
+      retryConnectionBtn: 'Qayta ulanish',
+      retryingConnectionBtn: 'Ulanmoqda...',
+      quickEnterGoogleBtn: '1 bosishda kirish (avtomatik ombor)',
+      forgotVaultTitle: 'Parolni unutdingizmi?',
+      resetVaultBtn: 'Omborni tiklash va darhol kirish',
+      resettingVaultBtn: 'Tiklanmoqda...',
+      resetVaultHint: 'Eski ombor parolini eslay olmasangiz, bir bosishda yangilab tizimga kiring.',
+      switchToCreateHint: 'Bu login bilan hisob hali ochilmaganmi? Shu ma’lumotlar bilan yangi hisob yaratish →',
+      signOutAndSwitch: 'Akkauntdan chiqish / Boshqa hisob',
     },
     common: {
       save: 'Saqlash',
@@ -566,7 +656,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     auth: {
       signInTitle: 'Enterprise Control Center Access',
-      signInSubtitle: 'Sign in with Google to manage 30+ authorized eMaktab accounts, schedule daily automated logins, and monitor live Playwright sessions.',
+      signInSubtitle: 'Sign in with your Google account or a personal login & password to manage 30+ eMaktab accounts and stream live Playwright sessions.',
       signInWithGoogle: 'Continue with Google',
       signingIn: 'Signing in...',
       vaultSetupTitle: 'Create Master Vault Passphrase',
@@ -596,6 +686,55 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       strengthWeak: 'Weak',
       strengthMedium: 'Moderate',
       strengthStrong: 'Strong',
+      googleTab: 'Google Account',
+      loginTab: 'Login / Password',
+      signInMode: 'Sign In',
+      registerMode: 'Create Account',
+      savedGoogleLabel: 'Previously signed-in Google account',
+      continueAsSavedGoogle: 'Continue with this Google account',
+      switchGoogleAccount: 'Use another Google account',
+      forgetSavedAccount: 'Forget',
+      loginOrEmailLabel: 'Login or Email',
+      loginOrEmailPlaceholder: 'suhrob7 or name@gmail.com',
+      loginOrEmailHint: 'Enter a custom login handle (e.g. suhrob7) or any email address',
+      accountPasswordLabel: 'Account Password',
+      confirmAccountPasswordLabel: 'Confirm Password',
+      fullNameOptionalLabel: 'Display Name (optional)',
+      fullNamePlaceholder: 'e.g. Suhrobjon',
+      signInAccountBtn: 'Sign In',
+      createAccountBtn: 'Create Account',
+      creatingAccount: 'Creating account...',
+      accountPasswordMinLength: 'Password must be at least 6 characters long.',
+      accountPasswordMismatch: 'Account passwords do not match.',
+      rememberedLoginBtn: 'Fill last used login',
+      stageTitles: ['Flexible Sign-In', 'AES-256 Vault', 'Live eMaktab & AI'],
+      stageDescs: [
+        'Resume your previous Google session in one click or register a dedicated login & password.',
+        'Every student credential stays encrypted with AES-256-GCM under your Master Vault key.',
+        'Automated daily eMaktab logins, grade inspection, and live Chromium + AI control.',
+      ],
+      nodeLabels: ['01. Identity', '02. AES-256', '03. eMaktab'],
+      providerEnableTitle: 'Enable Email/Password in Firebase Console (10 seconds)',
+      providerEnableSteps: [
+        'Open Firebase Console below (Authentication → Sign-in method).',
+        'Click Email/Password, switch Enable ON, and click Save.',
+        'Return here and press Create Account again — works immediately.',
+      ],
+      openFirebaseConsoleBtn: 'Open Firebase Console',
+      copyConsoleUrlBtn: 'Copy Link',
+      copiedUrlLabel: 'Copied',
+      orUseGoogleBtn: 'Or sign in now with Google',
+      workspaceOfflineTitle: 'Cloud Database Unreachable',
+      workspaceOfflineDesc: 'Could not reach Cloud Firestore within 10 seconds (often caused by unstable internet, VPN, or browser privacy blockers).',
+      retryConnectionBtn: 'Retry Connection',
+      retryingConnectionBtn: 'Reconnecting...',
+      quickEnterGoogleBtn: 'One-Click Enter (Auto Vault)',
+      forgotVaultTitle: 'Forgot passphrase?',
+      resetVaultBtn: 'Reset Vault & Enter Now',
+      resettingVaultBtn: 'Resetting vault...',
+      resetVaultHint: 'Reset your vault key in one click if you do not remember your previous passphrase.',
+      switchToCreateHint: 'No account with this login yet? Create a new account with these credentials →',
+      signOutAndSwitch: 'Sign Out / Switch Account',
     },
     common: {
       save: 'Save',
@@ -846,7 +985,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     auth: {
       signInTitle: 'Вход в центр управления',
-      signInSubtitle: 'Войдите через Google для управления 30+ аккаунтами eMaktab, ежедневного автовхода и мониторинга живых сессий Playwright.',
+      signInSubtitle: 'Войдите через Google или создайте свой логин и пароль для управления 30+ аккаунтами eMaktab и живых сессий Playwright.',
       signInWithGoogle: 'Войти через Google',
       signingIn: 'Выполняется вход...',
       vaultSetupTitle: 'Создайте мастер-пароль хранилища',
@@ -876,6 +1015,55 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       strengthWeak: 'Слабый',
       strengthMedium: 'Средний',
       strengthStrong: 'Надежный',
+      googleTab: 'Аккаунт Google',
+      loginTab: 'Логин и пароль',
+      signInMode: 'Вход',
+      registerMode: 'Создать аккаунт',
+      savedGoogleLabel: 'Ранее использованный аккаунт Google',
+      continueAsSavedGoogle: 'Продолжить с этим Google-аккаунтом',
+      switchGoogleAccount: 'Выбрать другой аккаунт Google',
+      forgetSavedAccount: 'Очистить',
+      loginOrEmailLabel: 'Логин или Email',
+      loginOrEmailPlaceholder: 'suhrob7 или name@gmail.com',
+      loginOrEmailHint: 'Введите удобный логин (например suhrob7) или email',
+      accountPasswordLabel: 'Пароль',
+      confirmAccountPasswordLabel: 'Подтвердите пароль',
+      fullNameOptionalLabel: 'Ваше имя (необязательно)',
+      fullNamePlaceholder: 'Например: Сухробжон',
+      signInAccountBtn: 'Войти в аккаунт',
+      createAccountBtn: 'Создать аккаунт',
+      creatingAccount: 'Создание аккаунта...',
+      accountPasswordMinLength: 'Пароль должен содержать минимум 6 символов.',
+      accountPasswordMismatch: 'Введенные пароли не совпадают.',
+      rememberedLoginBtn: 'Подставить последний логин',
+      stageTitles: ['Гибкий вход', 'Хранилище AES-256', 'Живой eMaktab и ИИ'],
+      stageDescs: [
+        'Возвращайтесь в прежний Google-аккаунт в один клик или создайте свой логин и пароль.',
+        'Пароли всех 30+ учеников зашифрованы алгоритмом AES-256-GCM под вашим мастер-ключом.',
+        'Ежедневный автовход в eMaktab, просмотр оценок, живой экран и ИИ-управление.',
+      ],
+      nodeLabels: ['01. Вход', '02. AES-256', '03. eMaktab'],
+      providerEnableTitle: 'Включите Email/Password в Firebase Console (10 секунд)',
+      providerEnableSteps: [
+        'Откройте Firebase Console ниже (Authentication → Sign-in method).',
+        'Выберите Email/Password, включите переключатель и нажмите Save.',
+        'Вернитесь сюда и снова нажмите «Создать аккаунт».',
+      ],
+      openFirebaseConsoleBtn: 'Открыть Firebase Console',
+      copyConsoleUrlBtn: 'Копировать ссылку',
+      copiedUrlLabel: 'Скопировано',
+      orUseGoogleBtn: 'Или войти через Google сейчас',
+      workspaceOfflineTitle: 'Нет связи с облачной базой',
+      workspaceOfflineDesc: 'Не удалось подключиться к Cloud Firestore за 10 секунд (возможно, мешает нестабильная сеть, VPN или блокировщик в браузере).',
+      retryConnectionBtn: 'Повторить подключение',
+      retryingConnectionBtn: 'Подключение...',
+      quickEnterGoogleBtn: 'Войти в 1 клик (авто-хранилище)',
+      forgotVaultTitle: 'Забыли пароль хранилища?',
+      resetVaultBtn: 'Сбросить хранилище и войти',
+      resettingVaultBtn: 'Сброс хранилища...',
+      resetVaultHint: 'Если не помните старый мастер-пароль, сбросьте хранилище и войдите в один клик.',
+      switchToCreateHint: 'Еще нет аккаунта? Создать новый аккаунт с этими данными →',
+      signOutAndSwitch: 'Выйти / Сменить аккаунт',
     },
     common: {
       save: 'Сохранить',

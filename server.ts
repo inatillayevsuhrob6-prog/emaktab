@@ -768,7 +768,11 @@ app.post('/api/vault/unlock', requireFirebaseAuth, (req: AuthenticatedRequest, r
 
   const key = verifyPassphrase(passphrase, vaultSalt, vaultVerifier);
   if (!key) {
-    res.status(401).json({ error: 'Invalid Master Vault Passphrase.' });
+    res.json({
+      unlocked: false,
+      errorCode: 'INVALID_PASSPHRASE',
+      error: 'Invalid Master Vault Passphrase.',
+    });
     return;
   }
 
@@ -1389,10 +1393,23 @@ app.post('/api/ai/plan', requireFirebaseAuth, async (req: AuthenticatedRequest, 
     return;
   }
 
-  const { accountId, accountLabel, username, prompt, model, language } = req.body as {
+  const {
+    accountId,
+    accountLabel,
+    username,
+    encryptedPassword,
+    encryptionIv,
+    encryptionTag,
+    prompt,
+    model,
+    language,
+  } = req.body as {
     accountId?: string;
     accountLabel?: string;
     username?: string;
+    encryptedPassword?: string;
+    encryptionIv?: string;
+    encryptionTag?: string;
     prompt?: string;
     model?: string;
     language?: 'uz' | 'en' | 'ru';
@@ -1441,8 +1458,16 @@ app.post('/api/ai/plan', requireFirebaseAuth, async (req: AuthenticatedRequest, 
       ].includes(s.action),
     );
     const hasConnectStep = plan.steps.some((s) => s.action === 'connect_account');
+    const hasRememberedCreds = Boolean(
+      encryptedPassword &&
+        encryptedPassword !== 'ephemeral' &&
+        encryptionIv &&
+        encryptionTag,
+    );
+
     const isConnected = snap?.status === 'connected' && hasLiveContext;
-    const finalSteps =
+
+    const rawSteps =
       !isConnected && needsSessionAction && !hasConnectStep
         ? [
             {
@@ -1454,20 +1479,46 @@ app.post('/api/ai/plan', requireFirebaseAuth, async (req: AuthenticatedRequest, 
                     ? 'Подключение к аккаунту eMaktab'
                     : 'Connect to eMaktab account',
               action: 'connect_account' as const,
-              requiresConfirmation: true,
+              requiresConfirmation: !hasRememberedCreds,
               rationale:
                 lang === 'uz'
-                  ? 'Avval hisobga haqiqiy kirish amalga oshiriladi.'
+                  ? 'Avval saqlangan hisobga haqiqiy kirish amalga oshiriladi.'
                   : lang === 'ru'
-                    ? 'Сначала выполняется вход в аккаунт.'
+                    ? 'Сначала выполняется вход в сохранённый аккаунт.'
                     : 'Account must be authenticated before running portal actions.',
             },
             ...plan.steps,
           ]
         : plan.steps;
 
+    const READ_ONLY_SAFE_ACTIONS = new Set([
+      'connect_account',
+      'open_dashboard',
+      'check_grades',
+      'check_timetable',
+      'check_notifications',
+      'inspect_current_page',
+      'report_limitation',
+    ]);
+
+    // When the user explicitly initiates an AI inspection command using an already-remembered
+    // vault account, connect + inspect immediately without halting on a redundant modal gate.
+    // Still require confirmation if credentials are missing (ephemeral) or a mutating/uncertain
+    // navigation step asks for confirmation.
+    const hasExplicitMutationConfirmation = rawSteps.some(
+      (s) => !READ_ONLY_SAFE_ACTIONS.has(s.action) && s.requiresConfirmation,
+    );
+    const needsEphemeralConnect =
+      !isConnected && !hasRememberedCreds && rawSteps.some((s) => s.action === 'connect_account');
+
+    const finalSteps = rawSteps.map((s) =>
+      s.action === 'connect_account' && hasRememberedCreds && !hasExplicitMutationConfirmation
+        ? { ...s, requiresConfirmation: false }
+        : s,
+    );
+
     const effectiveRequiresConfirmation =
-      plan.requiresConfirmation || finalSteps.some((s) => s.requiresConfirmation);
+      needsEphemeralConnect || hasExplicitMutationConfirmation;
 
     const runId = `run_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const initialLogs: ExecutionLogEntry[] = [
@@ -1498,7 +1549,7 @@ app.post('/api/ai/plan', requireFirebaseAuth, async (req: AuthenticatedRequest, 
       language: lang,
       summary: plan.summary,
       report: '',
-      status: effectiveRequiresConfirmation ? 'awaiting_confirmation' : 'planning',
+      status: effectiveRequiresConfirmation ? 'awaiting_confirmation' : 'running',
       requiresConfirmation: effectiveRequiresConfirmation,
       steps: finalSteps.map((s) => ({
         ...s,
@@ -1515,9 +1566,18 @@ app.post('/api/ai/plan', requireFirebaseAuth, async (req: AuthenticatedRequest, 
     executionRuns.set(runId, run);
     sendSseEvent(uid, 'ai:update', run);
 
-    // If no confirmation needed, auto-execute immediately!
+    // If no extra confirmation is required, execute right away using volatile credentials!
     if (!effectiveRequiresConfirmation) {
-      void runExecutionSteps(run);
+      void runExecutionSteps(
+        run,
+        hasRememberedCreds
+          ? {
+              encryptedPassword,
+              encryptionIv,
+              encryptionTag,
+            }
+          : undefined,
+      );
     }
 
     res.json({ run });

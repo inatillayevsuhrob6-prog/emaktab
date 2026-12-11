@@ -275,10 +275,20 @@ export function AiAssistantView({
 
             <div className="flex items-center gap-2 shrink-0">
               {latestRun && (
-                <StatusIndicator
-                  status={latestRun.status}
-                  label={t.statuses[latestRun.status as keyof typeof t.statuses] || latestRun.status}
-                />
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenLiveBrowser(latestRun.accountId)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#060913] hover:bg-slate-900 border border-slate-800 text-[11px] font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Globe className="w-3 h-3 text-blue-400" />
+                    <span>{t.accounts.viewLive}</span>
+                  </button>
+                  <StatusIndicator
+                    status={latestRun.status}
+                    label={t.statuses[latestRun.status as keyof typeof t.statuses] || latestRun.status}
+                  />
+                </>
               )}
               {latestRun && (latestRun.status === 'running' || latestRun.status === 'paused') && (
                 <>
@@ -363,9 +373,14 @@ export function AiAssistantView({
                         type="button"
                         disabled={confirming}
                         onClick={async () => {
+                          setError(null);
                           setConfirming(true);
                           try {
                             await onConfirmRun(latestRun);
+                          } catch (err) {
+                            setError(
+                              err instanceof Error ? err.message : 'Failed to execute AI run.',
+                            );
                           } finally {
                             setConfirming(false);
                           }

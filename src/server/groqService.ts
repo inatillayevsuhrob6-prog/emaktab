@@ -15,6 +15,7 @@ export const GROQ_MODELS: GroqModelOption[] = [
 ];
 
 export const BUILT_IN_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const BUILT_IN_GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 
 export type SafeActionType =
   | 'connect_account'
@@ -327,11 +328,143 @@ export async function generateExecutionPlanWithGroq(params: {
   return normalizeParsedPlan(rawContent, params.language, params.sanitizedContext);
 }
 
+function buildResilientIntentPlan(params: {
+  prompt: string;
+  language: 'uz' | 'en' | 'ru';
+  sanitizedContext: SanitizedPlanningContext;
+}): GeneratedExecutionPlan {
+  const low = params.prompt.toLowerCase();
+  const isConnected = params.sanitizedContext.connectionStatus === 'connected';
+  const lang = params.language;
+
+  const steps: PlannedStepInput[] = [];
+  if (!isConnected) {
+    steps.push({
+      id: 'step_1',
+      title:
+        lang === 'uz'
+          ? 'eMaktab hisobiga ulanish'
+          : lang === 'ru'
+            ? 'Подключение к аккаунту eMaktab'
+            : 'Connect to eMaktab account',
+      action: 'connect_account',
+      requiresConfirmation: false,
+      rationale:
+        lang === 'uz'
+          ? 'Saqlangan hisob orqali eMaktab tizimiga xavfsiz kirish.'
+          : lang === 'ru'
+            ? 'Безопасный вход в eMaktab с сохранёнными данными.'
+            : 'Authenticate into eMaktab using saved vault credentials.',
+    });
+  }
+
+  const wantsGrades = /baho|grade|mark|оценк|дневник|kundalik/.test(low);
+  const wantsTimetable = /jadval|dars|schedule|timetable|lesson|распис|урок/.test(low);
+  const wantsNotifications = /xabar|bildirish|yangilik|notif|messag|уведомл|сообщ|лента/.test(low);
+  const wantsDashboard = /bosh sahifa|dashboard|feed|home|панел|главн|ulan|connect/.test(low);
+
+  if (wantsGrades) {
+    steps.push({
+      id: `step_${steps.length + 1}`,
+      title:
+        lang === 'uz'
+          ? 'Baholar bo‘limini ochish va o‘qish'
+          : lang === 'ru'
+            ? 'Открыть и проверить оценки'
+            : 'Open and inspect grades',
+      action: 'check_grades',
+      requiresConfirmation: false,
+      rationale:
+        lang === 'uz'
+          ? 'O‘quvchining joriy baholari va kundalik jadvalini ko‘rish.'
+          : lang === 'ru'
+            ? 'Чтение текущих оценок ученика на портале eMaktab.'
+            : 'Read real visible student grades on eMaktab.',
+    });
+  }
+
+  if (wantsTimetable) {
+    steps.push({
+      id: `step_${steps.length + 1}`,
+      title:
+        lang === 'uz'
+          ? 'Dars jadvalini ochish va tekshirish'
+          : lang === 'ru'
+            ? 'Открыть и проверить расписание'
+            : 'Open and inspect timetable',
+      action: 'check_timetable',
+      requiresConfirmation: false,
+      rationale:
+        lang === 'uz'
+          ? 'eMaktab sahifasidan haqiqiy dars jadvalini o‘qish.'
+          : lang === 'ru'
+            ? 'Извлечение актуального расписания уроков.'
+            : 'Extract visible lesson timetable from eMaktab.',
+    });
+  }
+
+  if (wantsNotifications) {
+    steps.push({
+      id: `step_${steps.length + 1}`,
+      title:
+        lang === 'uz'
+          ? 'So‘nggi bildirishnomalarni tekshirish'
+          : lang === 'ru'
+            ? 'Проверить уведомления'
+            : 'Check latest notifications',
+      action: 'check_notifications',
+      requiresConfirmation: false,
+      rationale:
+        lang === 'uz'
+          ? 'eMaktab tasmasidagi xabarlar va e’lonlarni ko‘rish.'
+          : lang === 'ru'
+            ? 'Проверка ленты новостей и уведомлений.'
+            : 'Inspect portal feed announcements and messages.',
+    });
+  }
+
+  if (steps.length === (isConnected ? 0 : 1)) {
+    steps.push({
+      id: `step_${steps.length + 1}`,
+      title: wantsDashboard
+        ? lang === 'uz'
+          ? 'eMaktab bosh sahifasini ochish'
+          : lang === 'ru'
+            ? 'Открыть главную страницу eMaktab'
+            : 'Open eMaktab dashboard'
+        : lang === 'uz'
+          ? 'Sahifa ma’lumotlarini tekshirish'
+          : lang === 'ru'
+            ? 'Проверить текущую страницу'
+            : 'Inspect active portal page',
+      action: wantsDashboard ? 'open_dashboard' : 'inspect_current_page',
+      requiresConfirmation: false,
+      rationale:
+        lang === 'uz'
+          ? 'eMaktab boshqaruv oynasidagi mavjud ma’lumotlarni o‘qish.'
+          : lang === 'ru'
+            ? 'Получение актуальных данных со страницы eMaktab.'
+            : 'Extract real visible headings and structure from eMaktab.',
+    });
+  }
+
+  return {
+    summary:
+      lang === 'uz'
+        ? `«${params.prompt}» buyrug‘i uchun ${steps.length} bosqichli avtomatik reja tuzildi.`
+        : lang === 'ru'
+          ? `Сформирован план из ${steps.length} шагов для команды «${params.prompt}».`
+          : `Generated ${steps.length}-step automated plan for "${params.prompt}".`,
+    requiresConfirmation: false,
+    steps,
+  };
+}
+
 export async function generateExecutionPlanWithGemini(params: {
   prompt: string;
   language: 'uz' | 'en' | 'ru';
   sanitizedContext: SanitizedPlanningContext;
-}): Promise<GeneratedExecutionPlan> {
+}): Promise<{ plan: GeneratedExecutionPlan; modelUsed: string; fallbackNotice?: string }> {
   const ai = getGeminiClient();
   if (!ai) {
     throw new Error('Built-in Gemini AI engine is not configured on the server.');
@@ -343,45 +476,68 @@ export async function generateExecutionPlanWithGemini(params: {
     accountContext: params.sanitizedContext,
   });
 
-  const response = await ai.models.generateContent({
-    model: BUILT_IN_GEMINI_MODEL,
-    contents: userContent,
-    config: {
-      systemInstruction: systemPrompt,
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          summary: { type: Type.STRING },
-          requiresConfirmation: { type: Type.BOOLEAN },
-          steps: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                id: { type: Type.STRING },
-                title: { type: Type.STRING },
-                action: { type: Type.STRING },
-                target: { type: Type.STRING },
-                requiresConfirmation: { type: Type.BOOLEAN },
-                rationale: { type: Type.STRING },
+  const candidateModels = [BUILT_IN_GEMINI_MODEL, BUILT_IN_GEMINI_FALLBACK_MODEL];
+  let lastError: unknown = null;
+
+  for (let i = 0; i < candidateModels.length; i++) {
+    const modelName = candidateModels[i];
+    try {
+      const response = await ai.models.generateContent({
+        model: modelName,
+        contents: userContent,
+        config: {
+          systemInstruction: systemPrompt,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              summary: { type: Type.STRING },
+              requiresConfirmation: { type: Type.BOOLEAN },
+              steps: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    title: { type: Type.STRING },
+                    action: { type: Type.STRING },
+                    target: { type: Type.STRING },
+                    requiresConfirmation: { type: Type.BOOLEAN },
+                    rationale: { type: Type.STRING },
+                  },
+                  required: ['id', 'title', 'action', 'requiresConfirmation', 'rationale'],
+                },
               },
-              required: ['id', 'title', 'action', 'requiresConfirmation', 'rationale'],
             },
+            required: ['summary', 'requiresConfirmation', 'steps'],
           },
         },
-        required: ['summary', 'requiresConfirmation', 'steps'],
-      },
-    },
-  });
+      });
 
-  const rawContent = response.text;
-  if (!rawContent) {
-    throw new Error('Built-in AI returned an empty planning response.');
+      const rawContent = response.text;
+      if (rawContent) {
+        return {
+          plan: normalizeParsedPlan(rawContent, params.language, params.sanitizedContext),
+          modelUsed: `${modelName} (Built-in)`,
+          fallbackNotice:
+            i > 0
+              ? `Primary model busy -> automatically switched to ${modelName} (Built-in).`
+              : undefined,
+        };
+      }
+    } catch (err) {
+      lastError = err;
+      await new Promise((r) => setTimeout(r, 450));
+    }
   }
 
-  return normalizeParsedPlan(rawContent, params.language, params.sanitizedContext);
+  const errNote = lastError instanceof Error ? lastError.message : 'Model temporarily busy';
+  return {
+    plan: buildResilientIntentPlan(params),
+    modelUsed: 'Nexus Smart Planner (Fallback)',
+    fallbackNotice: `AI model experienced high load (${errNote.slice(0, 90)}) -> executed directly via Nexus Smart Planner.`,
+  };
 }
 
 export async function generateExecutionPlan(params: {
@@ -410,34 +566,98 @@ export async function generateExecutionPlan(params: {
       };
     } catch (groqErr) {
       if (isBuiltInGeminiConfigured()) {
-        const plan = await generateExecutionPlanWithGemini({
+        const gem = await generateExecutionPlanWithGemini({
           prompt: params.prompt,
           language: params.language,
           sanitizedContext: params.sanitizedContext,
         });
         const reason = groqErr instanceof Error ? groqErr.message : 'Groq unavailable';
         return {
-          plan,
-          engineModel: `${BUILT_IN_GEMINI_MODEL} (Built-in)`,
-          fallbackNotice: `Groq fallback (${reason.slice(0, 120)}) -> switched automatically to Built-in AI.`,
+          plan: gem.plan,
+          engineModel: gem.modelUsed,
+          fallbackNotice: `Groq fallback (${reason.slice(0, 100)}) -> switched automatically to ${gem.modelUsed}.`,
         };
       }
       throw groqErr;
     }
   }
 
-  const plan = await generateExecutionPlanWithGemini({
-    prompt: params.prompt,
-    language: params.language,
-    sanitizedContext: params.sanitizedContext,
-  });
+  if (isBuiltInGeminiConfigured()) {
+    const gem = await generateExecutionPlanWithGemini({
+      prompt: params.prompt,
+      language: params.language,
+      sanitizedContext: params.sanitizedContext,
+    });
+    return {
+      plan: gem.plan,
+      engineModel: gem.modelUsed,
+      fallbackNotice: gem.fallbackNotice,
+    };
+  }
+
   return {
-    plan,
-    engineModel: `${BUILT_IN_GEMINI_MODEL} (Built-in)`,
+    plan: buildResilientIntentPlan({
+      prompt: params.prompt,
+      language: params.language,
+      sanitizedContext: params.sanitizedContext,
+    }),
+    engineModel: 'Nexus Smart Planner (Built-in)',
   };
 }
 
-function getFallbackReportMessage(language: 'uz' | 'en' | 'ru'): string {
+function formatDeterministicReport(
+  language: 'uz' | 'en' | 'ru',
+  observations: unknown,
+): string {
+  const items = Array.isArray(observations) ? observations : [];
+  const lines: string[] = [];
+
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as {
+      step?: string;
+      action?: string;
+      error?: string;
+      data?: {
+        url?: string;
+        title?: string;
+        headings?: string[];
+        textBlocks?: string[];
+        tables?: Array<{ headers?: string[]; rows?: string[][] }>;
+      };
+    };
+    if (rec.error) {
+      lines.push(`• ${rec.step || rec.action}: ${rec.error}`);
+      continue;
+    }
+    const d = rec.data;
+    if (d && typeof d === 'object') {
+      if (d.url || d.title) {
+        lines.push(`• ${rec.step || rec.action}: ${d.title || ''} (${d.url || ''})`.trim());
+      }
+      if (Array.isArray(d.headings) && d.headings.length > 0) {
+        lines.push(`  - ${d.headings.slice(0, 5).join(' · ')}`);
+      }
+      if (Array.isArray(d.tables) && d.tables.length > 0) {
+        for (const tbl of d.tables.slice(0, 2)) {
+          const rows = (tbl.rows || []).slice(0, 6).map((r) => r.join(' | '));
+          for (const row of rows) {
+            if (row) lines.push(`  - ${row}`);
+          }
+        }
+      }
+      if (Array.isArray(d.textBlocks) && d.textBlocks.length > 0) {
+        for (const blk of d.textBlocks.slice(0, 5)) {
+          lines.push(`  - ${blk}`);
+        }
+      }
+    }
+  }
+
+  if (lines.length > 0) {
+    return lines.join('\n');
+  }
+
   if (language === 'uz') {
     return 'Bajarilish yakunlandi. Tafsilotlar uchun yuqoridagi qadam natijalari va Jonli brauzer oynasini tekshiring.';
   }
@@ -466,25 +686,31 @@ export async function generateCompletionReportWithGemini(params: {
 }): Promise<string> {
   const ai = getGeminiClient();
   if (!ai) {
-    return getFallbackReportMessage(params.language);
+    return formatDeterministicReport(params.language, params.observations);
   }
 
-  try {
-    const response = await ai.models.generateContent({
-      model: BUILT_IN_GEMINI_MODEL,
-      contents: JSON.stringify({
-        command: params.prompt,
-        observations: params.observations,
-      }),
-      config: {
-        systemInstruction: buildReportSystemInstruction(params.language),
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-      },
-    });
-    return response.text?.trim() || getFallbackReportMessage(params.language);
-  } catch {
-    return getFallbackReportMessage(params.language);
+  for (const modelName of [BUILT_IN_GEMINI_MODEL, BUILT_IN_GEMINI_FALLBACK_MODEL]) {
+    try {
+      const response = await ai.models.generateContent({
+        model: modelName,
+        contents: JSON.stringify({
+          command: params.prompt,
+          observations: params.observations,
+        }),
+        config: {
+          systemInstruction: buildReportSystemInstruction(params.language),
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+      if (response.text?.trim()) {
+        return response.text.trim();
+      }
+    } catch {
+      // Try next fallback model or deterministic report
+    }
   }
+
+  return formatDeterministicReport(params.language, params.observations);
 }
 
 export async function generateCompletionReportWithGroq(params: {
