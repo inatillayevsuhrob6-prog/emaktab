@@ -1163,17 +1163,23 @@ app.post('/api/sessions/:accountId/connect', requireFirebaseAuth, async (req: Au
     return;
   }
 
-  const snapshot = await browserManager.connectAccount({
-    uid,
-    accountId,
-    accountLabel: accountLabel || username,
-    username,
-    password,
-    visitFeedAfterLogin: visitFeedAfterLogin ?? true,
-  });
-  password = '';
-
-  res.json({ session: snapshot });
+  try {
+    const snapshot = await browserManager.connectAccount({
+      uid,
+      accountId,
+      accountLabel: accountLabel || username,
+      username,
+      password,
+      visitFeedAfterLogin: visitFeedAfterLogin ?? true,
+    });
+    password = '';
+    res.json({ session: snapshot });
+  } catch (err) {
+    password = '';
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to start Playwright browser session.',
+    });
+  }
 });
 
 app.post('/api/sessions/connect-all', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
@@ -1309,29 +1315,43 @@ app.post('/api/sessions/:accountId/resume', requireFirebaseAuth, (req: Authentic
 });
 
 app.post('/api/sessions/:accountId/stop', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
-  await browserManager.stopSession(req.user!.uid, String(req.params.accountId));
-  res.json({ stopped: true });
+  try {
+    await browserManager.stopSession(req.user!.uid, String(req.params.accountId));
+    res.json({ stopped: true });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to stop session.' });
+  }
 });
 
 app.post('/api/sessions/:accountId/reload', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
-  const snap = await browserManager.reloadSession(req.user!.uid, String(req.params.accountId));
-  if (!snap) {
-    res.status(404).json({ error: 'No active session found for this account.' });
-    return;
+  try {
+    const snap = await browserManager.reloadSession(req.user!.uid, String(req.params.accountId));
+    if (!snap) {
+      res.status(404).json({ error: 'No active session found for this account.' });
+      return;
+    }
+    res.json({ session: snap });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to reload session.' });
   }
-  res.json({ session: snap });
 });
 
 app.post('/api/sessions/:accountId/inspect-login', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
-  const snap = await browserManager.refreshPortalLoginActivity(
-    req.user!.uid,
-    String(req.params.accountId),
-  );
-  if (!snap) {
-    res.status(404).json({ error: 'No active session found for this account.' });
-    return;
+  try {
+    const snap = await browserManager.refreshPortalLoginActivity(
+      req.user!.uid,
+      String(req.params.accountId),
+    );
+    if (!snap) {
+      res.status(404).json({ error: 'No active session found for this account.' });
+      return;
+    }
+    res.json({ session: snap });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to inspect portal login activity.',
+    });
   }
-  res.json({ session: snap });
 });
 
 app.post('/api/sessions/:accountId/interact', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {

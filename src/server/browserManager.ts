@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 
 export type SessionConnectionStatus =
@@ -97,6 +100,65 @@ export function isAllowedEmaktabUrl(rawUrl: string): boolean {
   }
 }
 
+function resolveChromiumExecutablePath(): string | undefined {
+  const envCandidates = [
+    process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    process.env.CHROMIUM_PATH,
+    process.env.CHROME_PATH,
+  ].filter((v): v is string => Boolean(v && v.trim()));
+
+  for (const candidate of envCandidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+
+  try {
+    const defaultPath = chromium.executablePath();
+    if (defaultPath && fs.existsSync(defaultPath)) {
+      return defaultPath;
+    }
+  } catch {
+    // Ignore executablePath lookup failures
+  }
+
+  const directSymlink = '/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell';
+  if (fs.existsSync(directSymlink)) {
+    return directSymlink;
+  }
+
+  const cacheRoots = ['/ms-playwright', path.join(os.homedir(), '.cache', 'ms-playwright')];
+  for (const root of cacheRoots) {
+    try {
+      if (!fs.existsSync(root)) continue;
+      const entries = fs.readdirSync(root).sort().reverse();
+      for (const entry of entries) {
+        const candidates = [
+          path.join(root, entry, 'chrome-headless-shell-linux64', 'chrome-headless-shell'),
+          path.join(root, entry, 'chrome-linux64', 'chrome'),
+          path.join(root, entry, 'chrome-linux', 'chrome'),
+          path.join(root, entry, 'chrome-linux', 'headless_shell'),
+        ];
+        for (const c of candidates) {
+          if (fs.existsSync(c)) return c;
+        }
+      }
+    } catch {
+      // Ignore unreadable cache dirs
+    }
+  }
+
+  const systemCandidates = [
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+  ];
+  for (const candidate of systemCandidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+
+  return undefined;
+}
+
 class BrowserSessionManager extends EventEmitter {
   private browser: Browser | null = null;
   private browserLaunchPromise: Promise<Browser> | null = null;
@@ -114,9 +176,11 @@ class BrowserSessionManager extends EventEmitter {
     if (this.browserLaunchPromise) {
       return this.browserLaunchPromise;
     }
+    const executablePath = resolveChromiumExecutablePath();
     this.browserLaunchPromise = chromium
       .launch({
         headless: true,
+        ...(executablePath ? { executablePath } : {}),
         args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
       })
       .then((b) => {
