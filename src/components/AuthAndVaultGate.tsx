@@ -52,9 +52,9 @@ interface AuthAndVaultGateProps {
   onForgetRememberedGoogle: () => void;
   onEmailSignIn: (loginOrEmail: string, password: string) => Promise<void>;
   onEmailRegister: (loginOrEmail: string, password: string, displayName?: string) => Promise<void>;
-  onCreateVault: (passphrase: string) => Promise<void>;
+  onCreateVault: (passphrase: string, rememberOnDevice?: boolean) => Promise<void>;
   onQuickCreateVault: () => Promise<void>;
-  onUnlockVault: (passphrase: string) => Promise<void>;
+  onUnlockVault: (passphrase: string, rememberOnDevice?: boolean) => Promise<void>;
   onResetVault: () => Promise<void>;
   onSignOut: () => Promise<void>;
   error: string | null;
@@ -115,6 +115,7 @@ export function AuthAndVaultGate({
   const [passphrase, setPassphrase] = useState('');
   const [confirmPassphrase, setConfirmPassphrase] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const [rememberVaultOnDevice, setRememberVaultOnDevice] = useState(true);
 
   // Dual Auth UI state
   const [authTab, setAuthTab] = useState<'google' | 'login'>('google');
@@ -182,9 +183,9 @@ export function AuthAndVaultGate({
     setSubmitting(true);
     try {
       if (needsSetup) {
-        await onCreateVault(passphrase);
+        await onCreateVault(passphrase, rememberVaultOnDevice);
       } else {
-        await onUnlockVault(passphrase);
+        await onUnlockVault(passphrase, rememberVaultOnDevice);
       }
       setPassphrase('');
       setConfirmPassphrase('');
@@ -1349,6 +1350,16 @@ export function AuthAndVaultGate({
                           </div>
                         )}
                       </div>
+
+                      <label className="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={rememberVaultOnDevice}
+                          onChange={(e) => setRememberVaultOnDevice(e.target.checked)}
+                          className="w-4 h-4 rounded border-slate-700 bg-[#060913] text-blue-600 focus:ring-blue-500/40 cursor-pointer"
+                        />
+                        <span>{t.auth.rememberVaultDeviceLabel}</span>
+                      </label>
 
                       <motion.button
                         type="submit"

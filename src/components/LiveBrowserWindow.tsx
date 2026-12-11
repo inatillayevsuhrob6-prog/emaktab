@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   Clock,
   CornerDownLeft,
   Globe,
@@ -35,6 +36,7 @@ interface LiveBrowserWindowProps {
   onResumeSession: (accountId: string) => Promise<void>;
   onStopSession: (accountId: string) => Promise<void>;
   onReloadSession: (accountId: string) => Promise<void>;
+  onBrowseGrades?: (accountId: string) => Promise<void>;
   onInspectLogin?: (accountId: string) => Promise<void>;
   onInteract: (
     accountId: string,
@@ -68,6 +70,7 @@ export function LiveBrowserWindow({
   onResumeSession,
   onStopSession,
   onReloadSession,
+  onBrowseGrades,
   onInspectLogin,
   onInteract,
   compact = false,
@@ -77,6 +80,7 @@ export function LiveBrowserWindow({
   const [sendingInput, setSendingInput] = useState(false);
   const [starting, setStarting] = useState(false);
   const [inspectingLogin, setInspectingLogin] = useState(false);
+  const [browsingGrades, setBrowsingGrades] = useState(false);
 
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId) || accounts[0] || null;
   const session = selectedAccount ? sessions[selectedAccount.id] : undefined;
@@ -353,6 +357,29 @@ export function LiveBrowserWindow({
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>{t.liveBrowser.reload}</span>
               </button>
+              {status === 'connected' && onBrowseGrades && (
+                <button
+                  type="button"
+                  disabled={browsingGrades}
+                  onClick={async () => {
+                    if (!selectedAccount) return;
+                    setBrowsingGrades(true);
+                    try {
+                      await onBrowseGrades(selectedAccount.id);
+                    } finally {
+                      setBrowsingGrades(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 disabled:opacity-50 border border-emerald-500/30 text-emerald-300 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {browsingGrades ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  )}
+                  <span>{t.liveBrowser.browseGradesBtn}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => selectedAccount && void onStopSession(selectedAccount.id)}

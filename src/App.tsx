@@ -33,11 +33,13 @@ import {
 import {
   auth,
   authFetch,
+  clearDeviceVaultPassphrase,
   clearRememberedGoogleAccount,
   createFormattedAuthError,
   db,
   deriveQuickVaultSecret,
   formatAccountHandle,
+  getDeviceVaultPassphrase,
   getFirestoreOfflineMessage,
   getRememberedGoogleAccount,
   getRememberedLoginAccount,
@@ -50,6 +52,7 @@ import {
   registerVaultRecoveryHandler,
   registerWithEmailOrLogin,
   runFirestoreWithRetry,
+  saveDeviceVaultPassphrase,
   saveRememberedGoogleAccount,
   setRememberedVaultMode,
   signInWithEmailOrLogin,
@@ -257,223 +260,209 @@ function NexusWorkspace() {
   const loadUserWorkspaceData = useCallback(async (uid: string) => {
     setWorkspaceLoadError(null);
 
-    // 1. Profile
-    const userRef = doc(db, 'users', uid);
-    let userProfile: UserVaultProfile | null = null;
-    try {
-      const snap = await runFirestoreWithRetry(() => getDoc(userRef));
-      if (snap.exists()) {
-        const d = snap.data();
-        userProfile = {
-          uid: d.uid,
-          email: d.email,
-          vaultSalt: d.vaultSalt,
-          vaultVerifier: d.vaultVerifier,
-          sessionTimeoutMinutes: d.sessionTimeoutMinutes || 30,
-          preferredLanguage: (d.preferredLanguage as Language) || 'en',
-        };
-        setProfile(userProfile);
-        if (!window.localStorage.getItem('nexus_ui_language')) {
-          setLanguage(userProfile.preferredLanguage);
-          window.localStorage.setItem('nexus_ui_language', userProfile.preferredLanguage);
+    const wrapRead = async <T,>(
+      op: () => Promise<T>,
+      operationType: OperationType,
+      path: string,
+    ): Promise<T> => {
+      try {
+        return await runFirestoreWithRetry(op, 1);
+      } catch (err) {
+        if (isFirestoreOfflineError(err)) {
+          throw new Error(`__OFFLINE__:${getFirestoreOfflineMessage(languageRef.current)}`);
         }
-      } else {
-        setProfile(null);
+        handleFirestoreError(err, operationType, path);
       }
+    };
+
+    const userRef = doc(db, 'users', uid);
+    const qAcc = query(
+      collection(db, 'users', uid, 'accounts'),
+      where('ownerId', '==', uid),
+      limit(120),
+    );
+    const groqRef = doc(db, 'users', uid, 'settings', 'groq');
+    const schedRef = doc(db, 'users', uid, 'settings', 'scheduler');
+    const qAct = query(
+      collection(db, 'users', uid, 'activities'),
+      where('ownerId', '==', uid),
+      orderBy('createdAt', 'desc'),
+      limit(60),
+    );
+    const qRuns = query(
+      collection(db, 'users', uid, 'executions'),
+      where('ownerId', '==', uid),
+      orderBy('createdAt', 'desc'),
+      limit(25),
+    );
+
+    let snap;
+    let accSnap;
+    let groqSnap;
+    let schedSnap;
+    let actSnap;
+    let runSnap;
+    let vaultStatusRes: Response | null = null;
+
+    try {
+      [snap, accSnap, groqSnap, schedSnap, actSnap, runSnap, vaultStatusRes] = await Promise.all([
+        wrapRead(() => getDoc(userRef), OperationType.GET, `users/${uid}`),
+        wrapRead(() => getDocs(qAcc), OperationType.LIST, `users/${uid}/accounts`),
+        wrapRead(() => getDoc(groqRef), OperationType.GET, `users/${uid}/settings/groq`),
+        wrapRead(() => getDoc(schedRef), OperationType.GET, `users/${uid}/settings/scheduler`),
+        wrapRead(() => getDocs(qAct), OperationType.LIST, `users/${uid}/activities`),
+        wrapRead(() => getDocs(qRuns), OperationType.LIST, `users/${uid}/executions`),
+        authFetch('/api/vault/status').catch(() => null),
+      ]);
     } catch (err) {
-      if (isFirestoreOfflineError(err)) {
-        setWorkspaceLoadError(getFirestoreOfflineMessage(languageRef.current));
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.startsWith('__OFFLINE__:')) {
+        setWorkspaceLoadError(msg.slice('__OFFLINE__:'.length));
         return;
       }
-      handleFirestoreError(err, OperationType.GET, `users/${uid}`);
+      throw err;
+    }
+
+    // 1. Profile
+    let userProfile: UserVaultProfile | null = null;
+    if (snap.exists()) {
+      const d = snap.data();
+      userProfile = {
+        uid: d.uid,
+        email: d.email,
+        vaultSalt: d.vaultSalt,
+        vaultVerifier: d.vaultVerifier,
+        sessionTimeoutMinutes: d.sessionTimeoutMinutes || 30,
+        preferredLanguage: (d.preferredLanguage as Language) || 'en',
+      };
+      setProfile(userProfile);
+      if (!window.localStorage.getItem('nexus_ui_language')) {
+        setLanguage(userProfile.preferredLanguage);
+        window.localStorage.setItem('nexus_ui_language', userProfile.preferredLanguage);
+      }
+    } else {
+      setProfile(null);
     }
 
     // 2. Accounts
-    try {
-      const qAcc = query(
-        collection(db, 'users', uid, 'accounts'),
-        where('ownerId', '==', uid),
-        limit(120),
-      );
-      const accSnap = await runFirestoreWithRetry(() => getDocs(qAcc));
-      const accList: EmaktabAccount[] = accSnap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          id: docSnap.id,
-          ownerId: d.ownerId,
-          label: d.label,
-          username: d.username,
-          encryptedPassword: d.encryptedPassword,
-          encryptionIv: d.encryptionIv,
-          encryptionTag: d.encryptionTag,
-          rememberAccount: Boolean(d.rememberAccount),
-          lastStatus: d.lastStatus || 'disconnected',
-          lastUrl: d.lastUrl || '',
-          lastLoginAt: d.lastLoginAt || '',
-          portalLastActivityAt: d.portalLastActivityAt || '',
-          portalLastDevice: d.portalLastDevice || '',
-          portalDeviceType: d.portalDeviceType || '',
-          portalLoginSource: d.portalLoginSource || '',
-        };
-      });
-      setAccounts(accList);
-      if (accList.length > 0) {
-        setSelectedBrowserAccountId((prev) => prev || accList[0].id);
-        setSelectedAiAccountId((prev) => prev || accList[0].id);
-      }
-    } catch (err) {
-      if (isFirestoreOfflineError(err)) {
-        setWorkspaceLoadError(getFirestoreOfflineMessage(languageRef.current));
-        return;
-      }
-      handleFirestoreError(err, OperationType.LIST, `users/${uid}/accounts`);
+    const accList: EmaktabAccount[] = accSnap.docs.map((docSnap) => {
+      const d = docSnap.data();
+      return {
+        id: docSnap.id,
+        ownerId: d.ownerId,
+        label: d.label,
+        username: d.username,
+        encryptedPassword: d.encryptedPassword,
+        encryptionIv: d.encryptionIv,
+        encryptionTag: d.encryptionTag,
+        rememberAccount: Boolean(d.rememberAccount),
+        lastStatus: d.lastStatus || 'disconnected',
+        lastUrl: d.lastUrl || '',
+        lastLoginAt: d.lastLoginAt || '',
+        portalLastActivityAt: d.portalLastActivityAt || '',
+        portalLastDevice: d.portalLastDevice || '',
+        portalDeviceType: d.portalDeviceType || '',
+        portalLoginSource: d.portalLoginSource || '',
+      };
+    });
+    setAccounts(accList);
+    if (accList.length > 0) {
+      setSelectedBrowserAccountId((prev) => prev || accList[0].id);
+      setSelectedAiAccountId((prev) => prev || accList[0].id);
     }
 
     // 3. Groq settings
     let fetchedGroq: GroqSettings | null = null;
-    try {
-      const groqSnap = await runFirestoreWithRetry(() =>
-        getDoc(doc(db, 'users', uid, 'settings', 'groq')),
-      );
-      if (groqSnap.exists()) {
-        const d = groqSnap.data();
-        fetchedGroq = {
-          ownerId: d.ownerId,
-          encryptedApiKey: d.encryptedApiKey,
-          keyIv: d.keyIv,
-          keyTag: d.keyTag,
-          keyHint: d.keyHint,
-          selectedModel: d.selectedModel || 'llama-3.3-70b-versatile',
-          lastTestStatus: d.lastTestStatus || 'untested',
-          lastTestedAt: d.lastTestedAt || '',
-        };
-      }
-      setGroqSettings(fetchedGroq);
-    } catch (err) {
-      if (isFirestoreOfflineError(err)) {
-        setWorkspaceLoadError(getFirestoreOfflineMessage(languageRef.current));
-        return;
-      }
-      handleFirestoreError(err, OperationType.GET, `users/${uid}/settings/groq`);
+    if (groqSnap.exists()) {
+      const d = groqSnap.data();
+      fetchedGroq = {
+        ownerId: d.ownerId,
+        encryptedApiKey: d.encryptedApiKey,
+        keyIv: d.keyIv,
+        keyTag: d.keyTag,
+        keyHint: d.keyHint,
+        selectedModel: d.selectedModel || 'llama-3.3-70b-versatile',
+        lastTestStatus: d.lastTestStatus || 'untested',
+        lastTestedAt: d.lastTestedAt || '',
+      };
     }
+    setGroqSettings(fetchedGroq);
 
     // 3b. Daily Auto-Login Scheduler settings
-    try {
-      const schedSnap = await runFirestoreWithRetry(() =>
-        getDoc(doc(db, 'users', uid, 'settings', 'scheduler')),
-      );
-      if (schedSnap.exists()) {
-        const d = schedSnap.data();
-        setSchedulerSettings({
-          ownerId: uid,
-          enabled: Boolean(d.enabled),
-          dailyTime: typeof d.dailyTime === 'string' && d.dailyTime ? d.dailyTime : '08:00',
-          timezone: typeof d.timezone === 'string' && d.timezone ? d.timezone : 'Asia/Tashkent',
-          visitFeedAfterLogin: d.visitFeedAfterLogin ?? true,
-          keepContextsOpen: d.keepContextsOpen ?? false,
-          lastRunDate: typeof d.lastRunDate === 'string' ? d.lastRunDate : '',
-          lastRunSummary: typeof d.lastRunSummary === 'string' ? d.lastRunSummary : '',
-        });
-      } else {
-        setSchedulerSettings({
-          ownerId: uid,
-          enabled: false,
-          dailyTime: '08:00',
-          timezone: 'Asia/Tashkent',
-          visitFeedAfterLogin: true,
-          keepContextsOpen: false,
-          lastRunDate: '',
-          lastRunSummary: '',
-        });
-      }
-    } catch (err) {
-      if (isFirestoreOfflineError(err)) {
-        setWorkspaceLoadError(getFirestoreOfflineMessage(languageRef.current));
-        return;
-      }
-      handleFirestoreError(err, OperationType.GET, `users/${uid}/settings/scheduler`);
+    if (schedSnap.exists()) {
+      const d = schedSnap.data();
+      setSchedulerSettings({
+        ownerId: uid,
+        enabled: Boolean(d.enabled),
+        dailyTime: typeof d.dailyTime === 'string' && d.dailyTime ? d.dailyTime : '08:00',
+        timezone: typeof d.timezone === 'string' && d.timezone ? d.timezone : 'Asia/Tashkent',
+        visitFeedAfterLogin: d.visitFeedAfterLogin ?? true,
+        keepContextsOpen: d.keepContextsOpen ?? false,
+        lastRunDate: typeof d.lastRunDate === 'string' ? d.lastRunDate : '',
+        lastRunSummary: typeof d.lastRunSummary === 'string' ? d.lastRunSummary : '',
+      });
+    } else {
+      setSchedulerSettings({
+        ownerId: uid,
+        enabled: false,
+        dailyTime: '08:00',
+        timezone: 'Asia/Tashkent',
+        visitFeedAfterLogin: true,
+        keepContextsOpen: false,
+        lastRunDate: '',
+        lastRunSummary: '',
+      });
     }
 
     // 4. Activity History
-    try {
-      const qAct = query(
-        collection(db, 'users', uid, 'activities'),
-        where('ownerId', '==', uid),
-        orderBy('createdAt', 'desc'),
-        limit(60),
-      );
-      const actSnap = await runFirestoreWithRetry(() => getDocs(qAct));
-      setActivities(
-        actSnap.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            id: docSnap.id,
-            ownerId: d.ownerId,
-            accountId: d.accountId || '',
-            accountLabel: d.accountLabel || 'System',
-            category: d.category,
-            action: d.action,
-            details: d.details,
-            status: d.status,
-            createdAt: formatFirestoreDate(d.createdAt) || new Date().toISOString(),
-          };
-        }),
-      );
-    } catch (err) {
-      if (isFirestoreOfflineError(err)) {
-        setWorkspaceLoadError(getFirestoreOfflineMessage(languageRef.current));
-        return;
-      }
-      handleFirestoreError(err, OperationType.LIST, `users/${uid}/activities`);
-    }
-
-    // 5. Execution Runs
-    try {
-      const qRuns = query(
-        collection(db, 'users', uid, 'executions'),
-        where('ownerId', '==', uid),
-        orderBy('createdAt', 'desc'),
-        limit(25),
-      );
-      const runSnap = await runFirestoreWithRetry(() => getDocs(qRuns));
-      const loadedRuns: ExecutionRunState[] = runSnap.docs.map((docSnap) => {
+    setActivities(
+      actSnap.docs.map((docSnap) => {
         const d = docSnap.data();
-        persistedRunsRef.current.add(docSnap.id);
         return {
           id: docSnap.id,
-          accountId: d.accountId,
-          accountLabel: d.accountLabel,
-          prompt: d.prompt,
-          model: d.model,
-          language: d.language || 'en',
-          summary: '',
-          report: '',
+          ownerId: d.ownerId,
+          accountId: d.accountId || '',
+          accountLabel: d.accountLabel || 'System',
+          category: d.category,
+          action: d.action,
+          details: d.details,
           status: d.status,
-          requiresConfirmation: false,
-          steps: d.steps || [],
-          logs: d.logs || [],
-          durationMs: d.durationMs || 0,
           createdAt: formatFirestoreDate(d.createdAt) || new Date().toISOString(),
         };
-      });
-      setRuns(loadedRuns);
-      if (loadedRuns.length > 0) {
-        setSelectedRunId((prev) => prev || loadedRuns[0].id);
-      }
-    } catch (err) {
-      if (isFirestoreOfflineError(err)) {
-        setWorkspaceLoadError(getFirestoreOfflineMessage(languageRef.current));
-        return;
-      }
-      handleFirestoreError(err, OperationType.LIST, `users/${uid}/executions`);
+      }),
+    );
+
+    // 5. Execution Runs
+    const loadedRuns: ExecutionRunState[] = runSnap.docs.map((docSnap) => {
+      const d = docSnap.data();
+      persistedRunsRef.current.add(docSnap.id);
+      return {
+        id: docSnap.id,
+        accountId: d.accountId,
+        accountLabel: d.accountLabel,
+        prompt: d.prompt,
+        model: d.model,
+        language: d.language || 'en',
+        summary: '',
+        report: '',
+        status: d.status,
+        requiresConfirmation: false,
+        steps: d.steps || [],
+        logs: d.logs || [],
+        durationMs: d.durationMs || 0,
+        createdAt: formatFirestoreDate(d.createdAt) || new Date().toISOString(),
+      };
+    });
+    setRuns(loadedRuns);
+    if (loadedRuns.length > 0) {
+      setSelectedRunId((prev) => prev || loadedRuns[0].id);
     }
 
     // 6. Check server vault session status & attempt seamless auto-unlock/setup
     let currentlyUnlocked = false;
-    try {
-      const res = await authFetch('/api/vault/status');
-      if (res.ok) {
-        const statusJson = (await res.json()) as {
+    if (vaultStatusRes && vaultStatusRes.ok) {
+      try {
+        const statusJson = (await vaultStatusRes.json()) as {
           unlocked: boolean;
           hasGroqKeyInSession: boolean;
           hasBuiltInAi?: boolean;
@@ -482,8 +471,10 @@ function NexusWorkspace() {
         setVaultUnlocked(statusJson.unlocked);
         setHasGroqKeyInSession(statusJson.hasGroqKeyInSession);
         setHasBuiltInAi(statusJson.hasBuiltInAi ?? true);
+      } catch {
+        setVaultUnlocked(false);
       }
-    } catch {
+    } else {
       setVaultUnlocked(false);
     }
 
@@ -518,6 +509,7 @@ function NexusWorkspace() {
               updatedAt: serverTimestamp(),
             });
             volatilePassphraseRef.current = autoSecret;
+            saveDeviceVaultPassphrase(uid, autoSecret);
             setRememberedVaultMode(uid, 'auto');
             setProfile(autoProfile);
             setVaultUnlocked(true);
@@ -527,16 +519,21 @@ function NexusWorkspace() {
           // Fall back cleanly to manual Vault Setup UI if needed
         }
       } else if (userProfile) {
-        const candidates: string[] = [];
+        const rawCandidates: string[] = [];
+        const savedDevicePass = getDeviceVaultPassphrase(uid);
+        if (savedDevicePass) {
+          rawCandidates.push(savedDevicePass);
+        }
         if (loginPass) {
-          candidates.push(await deriveQuickVaultSecret(uid, loginPass));
+          rawCandidates.push(await deriveQuickVaultSecret(uid, loginPass));
           if (loginPass.length >= 8) {
-            candidates.push(loginPass);
+            rawCandidates.push(loginPass);
           }
         }
         if (getRememberedVaultMode(uid) === 'auto') {
-          candidates.push(await deriveQuickVaultSecret(uid));
+          rawCandidates.push(await deriveQuickVaultSecret(uid));
         }
+        const candidates = Array.from(new Set(rawCandidates));
         for (const candidate of candidates) {
           try {
             const unlockRes = await authFetch('/api/vault/unlock', {
@@ -562,6 +559,7 @@ function NexusWorkspace() {
             }>(unlockRes);
             if (unlockRes.ok && unlockData.unlocked === true) {
               volatilePassphraseRef.current = candidate;
+              saveDeviceVaultPassphrase(uid, candidate);
               setVaultUnlocked(true);
               setHasGroqKeyInSession(Boolean(unlockData.hasGroqKeyInSession));
               setHasBuiltInAi(unlockData.hasBuiltInAi ?? true);
@@ -759,15 +757,35 @@ function NexusWorkspace() {
               const payload = JSON.parse(dataStr);
               if (eventName === 'init') {
                 if (payload.vaultUnlocked === false) {
-                  // Server RAM session expired or restarted; verify/recover via authFetch or lock cleanly
-                  void authFetch('/api/vault/status').then(async (r) => {
-                    if (r.ok) {
+                  // Server RAM session expired or restarted; try silent recovery first before locking
+                  void authFetch('/api/vault/status')
+                    .then(async (r) => {
+                      if (!r.ok) return;
                       const st = await readJsonSafe<{ unlocked?: boolean }>(r);
-                      if (!st.unlocked) {
-                        window.dispatchEvent(new CustomEvent('nexus:vault-locked'));
+                      if (st.unlocked) return;
+                      if (volatilePassphraseRef.current && profile) {
+                        const unlockRes = await authFetch('/api/vault/unlock', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            passphrase: volatilePassphraseRef.current,
+                            vaultSalt: profile.vaultSalt,
+                            vaultVerifier: profile.vaultVerifier,
+                            timeoutMinutes: profile.sessionTimeoutMinutes,
+                            encryptedGroq: groqSettings
+                              ? {
+                                  encryptedApiKey: groqSettings.encryptedApiKey,
+                                  keyIv: groqSettings.keyIv,
+                                  keyTag: groqSettings.keyTag,
+                                }
+                              : null,
+                          }),
+                        });
+                        const unlockData = await readJsonSafe<{ unlocked?: boolean }>(unlockRes);
+                        if (unlockRes.ok && unlockData.unlocked) return;
                       }
-                    }
-                  }).catch(() => {});
+                      window.dispatchEvent(new CustomEvent('nexus:vault-locked'));
+                    })
+                    .catch(() => {});
                 }
                 const map: Record<string, SessionSnapshot> = {};
                 for (const s of payload.sessions || []) {
@@ -1018,7 +1036,11 @@ function NexusWorkspace() {
     }
   };
 
-  const handleCreateVault = async (passphrase: string, mode: 'manual' | 'auto' = 'manual') => {
+  const handleCreateVault = async (
+    passphrase: string,
+    mode: 'manual' | 'auto' = 'manual',
+    rememberOnDevice = true,
+  ) => {
     if (!firebaseUser) return;
     const res = await authFetch('/api/vault/setup', {
       method: 'POST',
@@ -1052,11 +1074,16 @@ function NexusWorkspace() {
     }
 
     volatilePassphraseRef.current = passphrase;
+    if (rememberOnDevice) {
+      saveDeviceVaultPassphrase(firebaseUser.uid, passphrase);
+    } else {
+      clearDeviceVaultPassphrase(firebaseUser.uid);
+    }
     setRememberedVaultMode(firebaseUser.uid, mode);
     setProfile(newProfile);
     setVaultUnlocked(true);
     setHasBuiltInAi(data.hasBuiltInAi ?? true);
-    await recordAudit(firebaseUser.uid, {
+    void recordAudit(firebaseUser.uid, {
       category: 'vault',
       action: 'Vault Created',
       details: 'Master Vault Passphrase initialized with AES-256-GCM.',
@@ -1067,42 +1094,65 @@ function NexusWorkspace() {
   const handleQuickCreateVault = async () => {
     if (!firebaseUser) return;
     const autoSecret = await deriveQuickVaultSecret(firebaseUser.uid);
-    await handleCreateVault(autoSecret, 'auto');
+    await handleCreateVault(autoSecret, 'auto', true);
   };
 
-  const handleUnlockVault = async (passphrase: string) => {
+  const handleUnlockVault = async (passphrase: string, rememberOnDevice = true) => {
     if (!firebaseUser || !profile) return;
-    const res = await authFetch('/api/vault/unlock', {
-      method: 'POST',
-      body: JSON.stringify({
-        passphrase,
-        vaultSalt: profile.vaultSalt,
-        vaultVerifier: profile.vaultVerifier,
-        timeoutMinutes: profile.sessionTimeoutMinutes,
-        encryptedGroq: groqSettings
-          ? {
-              encryptedApiKey: groqSettings.encryptedApiKey,
-              keyIv: groqSettings.keyIv,
-              keyTag: groqSettings.keyTag,
-            }
-          : null,
-      }),
-    });
-    const data = await readJsonSafe<{
+    const derivedFromPass = await deriveQuickVaultSecret(firebaseUser.uid, passphrase);
+    const candidates = Array.from(new Set([passphrase, derivedFromPass]));
+
+    let matchedCandidate: string | null = null;
+    let matchedData: {
       unlocked?: boolean;
       hasGroqKeyInSession?: boolean;
       hasBuiltInAi?: boolean;
-      error?: string;
-    }>(res);
-    if (!res.ok || data.unlocked === false) {
+    } | null = null;
+
+    for (const candidate of candidates) {
+      const res = await authFetch('/api/vault/unlock', {
+        method: 'POST',
+        body: JSON.stringify({
+          passphrase: candidate,
+          vaultSalt: profile.vaultSalt,
+          vaultVerifier: profile.vaultVerifier,
+          timeoutMinutes: profile.sessionTimeoutMinutes,
+          encryptedGroq: groqSettings
+            ? {
+                encryptedApiKey: groqSettings.encryptedApiKey,
+                keyIv: groqSettings.keyIv,
+                keyTag: groqSettings.keyTag,
+              }
+            : null,
+        }),
+      });
+      const data = await readJsonSafe<{
+        unlocked?: boolean;
+        hasGroqKeyInSession?: boolean;
+        hasBuiltInAi?: boolean;
+        error?: string;
+      }>(res);
+      if (res.ok && data.unlocked !== false) {
+        matchedCandidate = candidate;
+        matchedData = data;
+        break;
+      }
+    }
+
+    if (!matchedCandidate || !matchedData) {
       throw new Error(t.auth.wrongPassphrase);
     }
 
-    volatilePassphraseRef.current = passphrase;
+    volatilePassphraseRef.current = matchedCandidate;
+    if (rememberOnDevice) {
+      saveDeviceVaultPassphrase(firebaseUser.uid, matchedCandidate);
+    } else {
+      clearDeviceVaultPassphrase(firebaseUser.uid);
+    }
     setVaultUnlocked(true);
-    setHasGroqKeyInSession(Boolean(data.hasGroqKeyInSession));
-    setHasBuiltInAi(data.hasBuiltInAi ?? true);
-    await recordAudit(firebaseUser.uid, {
+    setHasGroqKeyInSession(Boolean(matchedData.hasGroqKeyInSession));
+    setHasBuiltInAi(matchedData.hasBuiltInAi ?? true);
+    void recordAudit(firebaseUser.uid, {
       category: 'auth',
       action: 'Vault Unlocked',
       details: 'Master Vault session unlocked in server memory.',
@@ -1187,10 +1237,11 @@ function NexusWorkspace() {
     }
 
     volatilePassphraseRef.current = autoSecret;
+    saveDeviceVaultPassphrase(firebaseUser.uid, autoSecret);
     setRememberedVaultMode(firebaseUser.uid, 'auto');
     setVaultUnlocked(true);
     setHasBuiltInAi(data.hasBuiltInAi ?? true);
-    await recordAudit(firebaseUser.uid, {
+    void recordAudit(firebaseUser.uid, {
       category: 'security',
       action: 'Vault Reset & Unlocked',
       details: 'Re-initialized AES-256 vault in one-click recovery mode.',
@@ -1202,6 +1253,7 @@ function NexusWorkspace() {
     volatilePassphraseRef.current = null;
     if (firebaseUser) {
       setRememberedVaultMode(firebaseUser.uid, 'manual');
+      clearDeviceVaultPassphrase(firebaseUser.uid);
     }
     await authFetch('/api/vault/lock', { method: 'POST' }).catch(() => {});
     setVaultUnlocked(false);
@@ -1209,7 +1261,7 @@ function NexusWorkspace() {
     setSessions({});
     setBatchJob(null);
     if (firebaseUser) {
-      await recordAudit(firebaseUser.uid, {
+      void recordAudit(firebaseUser.uid, {
         category: 'security',
         action: 'Vault Locked',
         details: 'Vault locked manually; isolated browser contexts terminated.',
@@ -1221,6 +1273,9 @@ function NexusWorkspace() {
   const handleLogout = async () => {
     volatilePassphraseRef.current = null;
     volatileLoginPasswordRef.current = null;
+    if (firebaseUser) {
+      clearDeviceVaultPassphrase(firebaseUser.uid);
+    }
     await authFetch('/api/vault/lock', { method: 'POST' }).catch(() => {});
     await signOutFirebase();
   };
@@ -1913,6 +1968,9 @@ function NexusWorkspace() {
       updatedAt: serverTimestamp(),
     });
     volatilePassphraseRef.current = newPassphrase;
+    if (getDeviceVaultPassphrase(firebaseUser.uid)) {
+      saveDeviceVaultPassphrase(firebaseUser.uid, newPassphrase);
+    }
     setProfile({ ...profile, vaultSalt: data.salt, vaultVerifier: data.verifier });
 
     for (const reenc of data.reencryptedAccounts || []) {
@@ -1994,7 +2052,7 @@ function NexusWorkspace() {
         onForgetRememberedGoogle={handleForgetRememberedGoogle}
         onEmailSignIn={handleEmailSignIn}
         onEmailRegister={handleEmailRegister}
-        onCreateVault={(p) => handleCreateVault(p, 'manual')}
+        onCreateVault={(p, rem) => handleCreateVault(p, 'manual', rem)}
         onQuickCreateVault={handleQuickCreateVault}
         onUnlockVault={handleUnlockVault}
         onResetVault={handleResetAndUnlockVault}
@@ -2248,12 +2306,67 @@ function NexusWorkspace() {
                 if (acc) await handleDisconnectAccount(acc);
               }}
               onReloadSession={async (id) => {
-                await authFetch(`/api/sessions/${id}/reload`, { method: 'POST' });
+                const res = await authFetch(`/api/sessions/${id}/reload`, { method: 'POST' });
+                if (res.status === 404) {
+                  const acc = accounts.find((a) => a.id === id);
+                  if (acc && acc.rememberAccount && acc.encryptedPassword !== 'ephemeral') {
+                    await handleConnectAccount(acc);
+                    return;
+                  }
+                  setSessions((prev) => {
+                    const next = { ...prev };
+                    delete next[id];
+                    return next;
+                  });
+                }
+              }}
+              onBrowseGrades={async (id) => {
+                const res = await authFetch(`/api/sessions/${id}/browse-grades`, {
+                  method: 'POST',
+                });
+                if (res.status === 404) {
+                  const acc = accounts.find((a) => a.id === id);
+                  if (acc && acc.rememberAccount && acc.encryptedPassword !== 'ephemeral') {
+                    await handleConnectAccount(acc);
+                    return;
+                  }
+                  setSessions((prev) => {
+                    const next = { ...prev };
+                    delete next[id];
+                    return next;
+                  });
+                  showToast('info', t.liveBrowser.noActiveDesc);
+                  return;
+                }
+                const payload = await readJsonSafe<{ session?: SessionSnapshot; error?: string }>(
+                  res,
+                );
+                if (!res.ok) {
+                  showToast('error', payload.error || 'Failed to browse student grades.');
+                  return;
+                }
+                if (payload.session) {
+                  setSessions((prev) => ({ ...prev, [id]: payload.session! }));
+                }
               }}
               onInspectLogin={async (id) => {
                 const res = await authFetch(`/api/sessions/${id}/inspect-login`, {
                   method: 'POST',
                 });
+                if (res.status === 404) {
+                  const acc = accounts.find((a) => a.id === id);
+                  if (acc && acc.rememberAccount && acc.encryptedPassword !== 'ephemeral') {
+                    await handleConnectAccount(acc);
+                    return;
+                  }
+                  setSessions((prev) => {
+                    const next = { ...prev };
+                    delete next[id];
+                    return next;
+                  });
+                  showToast('info', t.liveBrowser.noActiveDesc);
+                  return;
+                }
                 const payload = await readJsonSafe<{ session?: SessionSnapshot; error?: string }>(
                   res,
                 );
@@ -2307,6 +2420,20 @@ function NexusWorkspace() {
                   method: 'POST',
                   body: JSON.stringify(payload),
                 });
+                if (res.status === 404) {
+                  const acc = accounts.find((a) => a.id === id);
+                  if (acc && acc.rememberAccount && acc.encryptedPassword !== 'ephemeral') {
+                    await handleConnectAccount(acc);
+                    return;
+                  }
+                  setSessions((prev) => {
+                    const next = { ...prev };
+                    delete next[id];
+                    return next;
+                  });
+                  showToast('info', t.liveBrowser.noActiveDesc);
+                  return;
+                }
                 if (!res.ok) {
                   const err = await readJsonSafe<{ error?: string }>(res);
                   showToast('error', err.error || 'Interaction failed');

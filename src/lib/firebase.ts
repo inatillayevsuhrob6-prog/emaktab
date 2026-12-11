@@ -48,6 +48,7 @@ void setPersistence(auth, browserLocalPersistence).catch(() => {});
 const GOOGLE_MEMORY_KEY = 'nexus_remembered_google_account';
 const LOGIN_MEMORY_KEY = 'nexus_remembered_login_account';
 const VAULT_MODE_PREFIX = 'nexus_vault_mode_';
+const DEVICE_VAULT_PREFIX = 'nexus_device_vault_';
 const SYNTHETIC_LOGIN_DOMAIN = 'user.emaktabnexus.uz';
 
 export interface RememberedGoogleAccount {
@@ -208,6 +209,34 @@ export function setRememberedVaultMode(uid: string, mode: 'auto' | 'manual'): vo
   if (typeof window === 'undefined' || !uid) return;
   try {
     window.localStorage.setItem(`${VAULT_MODE_PREFIX}${uid}`, mode);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getDeviceVaultPassphrase(uid: string): string | null {
+  if (typeof window === 'undefined' || !uid) return null;
+  try {
+    const val = window.localStorage.getItem(`${DEVICE_VAULT_PREFIX}${uid}`);
+    return val && val.length >= 8 ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDeviceVaultPassphrase(uid: string, passphrase: string): void {
+  if (typeof window === 'undefined' || !uid || !passphrase) return;
+  try {
+    window.localStorage.setItem(`${DEVICE_VAULT_PREFIX}${uid}`, passphrase);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearDeviceVaultPassphrase(uid: string): void {
+  if (typeof window === 'undefined' || !uid) return;
+  try {
+    window.localStorage.removeItem(`${DEVICE_VAULT_PREFIX}${uid}`);
   } catch {
     // Ignore storage errors
   }

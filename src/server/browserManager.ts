@@ -181,7 +181,15 @@ class BrowserSessionManager extends EventEmitter {
       .launch({
         headless: true,
         ...(executablePath ? { executablePath } : {}),
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+        args: [
+          '--no-sandbox',
+          '--disable-setuid-sandbox',
+          '--disable-dev-shm-usage',
+          '--use-gl=angle',
+          '--use-angle=swiftshader',
+          '--enable-unsafe-swiftshader',
+          '--ignore-gpu-blocklist',
+        ],
       })
       .then((b) => {
         this.browser = b;
@@ -511,90 +519,390 @@ class BrowserSessionManager extends EventEmitter {
       .catch(() => {});
   }
 
+  private async waitForEmaktabContentReady(session: ManagedSession, timeoutMs = 5000): Promise<void> {
+    if (session.page.isClosed()) return;
+    await this.waitForEmaktabHydration(session, Math.min(timeoutMs, 3500));
+    await session.page.waitForLoadState('networkidle', { timeout: Math.min(timeoutMs, 3500) }).catch(() => {});
+    await session.page
+      .waitForFunction(
+        () => {
+          const mainNodes = Array.from(
+            document.querySelectorAll<HTMLElement>(
+              'table td, [class*="mark" i], [class*="grade" i], [class*="lesson" i], [class*="subject" i], [class*="diary" i], [class*="feed" i] [class*="card" i]',
+            ),
+          );
+          const visibleContent = mainNodes.filter((el) => {
+            if (el.closest('nav, header')) return false;
+            const r = el.getBoundingClientRect();
+            const txt = (el.innerText || '').trim();
+            return r.width > 18 && r.height > 14 && r.top >= 150 && r.top <= 760 && txt.length > 0;
+          });
+          return visibleContent.length >= 2;
+        },
+        undefined,
+        { timeout: timeoutMs },
+      )
+      .catch(() => {});
+  }
+
+  private async hasVisibleGradesContent(session: ManagedSession): Promise<boolean> {
+    if (session.page.isClosed()) return false;
+    return session.page
+      .evaluate(() => {
+        // Check visible non-header, non-arrow text/cards/cells inside main viewport body (y: 230..760)
+        const candidates = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            'table, table td, table tr, [class*="mark" i], [class*="grade" i], [class*="subject" i], [class*="lesson" i], [class*="card" i], [class*="cell" i], [class*="row" i], [class*="item" i]',
+          ),
+        );
+
+        let meaningfulCount = 0;
+        for (const el of candidates) {
+          if (el.closest('nav, header')) continue;
+          const cls = `${el.className || ''}`.toLowerCase();
+          if (cls.includes('arrow') || cls.includes('prev') || cls.includes('next')) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 24 || r.height < 16) continue;
+          if (r.bottom < 235 || r.top > 760 || r.right < 80 || r.left > 1200) continue;
+          const txt = (el.innerText || '').replace(/\s+/g, ' ').trim();
+          // Ignore header/tab strip labels if matched accidentally
+          if (
+            !txt ||
+            /^(текущая|по четвертям|рейтинг|100\s*%|\+|\-|сегодня|bugun|today)$/i.test(txt)
+          ) {
+            continue;
+          }
+          if (txt.length >= 1 && txt.length <= 280) {
+            meaningfulCount += 1;
+            if (meaningfulCount >= 3) return true;
+          }
+        }
+
+        // Also check for non-blank <canvas> rendering in the central area
+        const canvases = Array.from(document.querySelectorAll('canvas'));
+        for (const canvas of canvases) {
+          const r = canvas.getBoundingClientRect();
+          if (r.width >= 200 && r.height >= 150 && r.bottom >= 260 && r.top <= 720) {
+            try {
+              const ctx = canvas.getContext('2d');
+              if (ctx && canvas.width > 10 && canvas.height > 10) {
+                const sample = ctx.getImageData(
+                  Math.floor(canvas.width / 3),
+                  Math.floor(canvas.height / 3),
+                  Math.min(80, Math.floor(canvas.width / 3)),
+                  Math.min(80, Math.floor(canvas.height / 3)),
+                ).data;
+                for (let i = 0; i < sample.length; i += 16) {
+                  const rC = sample[i];
+                  const gC = sample[i + 1];
+                  const bC = sample[i + 2];
+                  const aC = sample[i + 3];
+                  if (aC > 20 && (rC < 245 || gC < 245 || bC < 245)) {
+                    return true;
+                  }
+                }
+              }
+            } catch {
+              // Ignore tainted canvas
+            }
+          }
+        }
+
+        // Check visible non-empty iframes in main viewport
+        const iframes = Array.from(document.querySelectorAll('iframe'));
+        for (const frame of iframes) {
+          const r = frame.getBoundingClientRect();
+          if (r.width >= 300 && r.height >= 200 && r.bottom >= 260 && r.top <= 740) {
+            try {
+              const doc = frame.contentDocument;
+              if (doc && (doc.body?.innerText || '').trim().length > 25) {
+                return true;
+              }
+            } catch {
+              // Cross-origin iframe might still carry live grades
+              return true;
+            }
+          }
+        }
+
+        return false;
+      })
+      .catch(() => false);
+  }
+
+  private async getVisibleGradesFingerprint(session: ManagedSession): Promise<string> {
+    if (session.page.isClosed()) return '';
+    return session.page
+      .evaluate(() => {
+        const els = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            '[class*="mark" i], [class*="grade" i], [class*="card" i], table td',
+          ),
+        );
+        const visibleTexts: string[] = [];
+        for (const el of els) {
+          if (el.closest('nav, header')) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 24 || r.height < 16) continue;
+          if (r.right < 0 || r.left > window.innerWidth || r.bottom < 120 || r.top > 740) continue;
+          const t = (el.innerText || '').replace(/\s+/g, ' ').trim();
+          if (t && t.length <= 120) visibleTexts.push(t);
+          if (visibleTexts.length >= 18) break;
+        }
+        return visibleTexts.join('|');
+      })
+      .catch(() => '');
+  }
+
+  private async clickRightGradesArrow(
+    session: ManagedSession,
+    mode: 'feed' | 'diary',
+  ): Promise<{ clicked: boolean; method: string }> {
+    if (session.page.isClosed()) return { clicked: false, method: 'closed' };
+
+    const target = await session.page
+      .evaluate((activeMode) => {
+        const isExcluded = (el: HTMLElement): boolean => {
+          const meta = `${el.className || ''} ${el.id || ''} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''} ${el.getAttribute('data-testid') || ''}`.toLowerCase();
+          const txt = (el.textContent || '').replace(/\s+/g, '').trim();
+          if (
+            meta.includes('prev') ||
+            meta.includes('left') ||
+            meta.includes('back') ||
+            meta.includes('назад') ||
+            meta.includes('orqa')
+          ) {
+            return true;
+          }
+          if (/^[<‹←]$/.test(txt)) return true;
+          if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') {
+            return true;
+          }
+          const style = window.getComputedStyle(el);
+          if (
+            style.display === 'none' ||
+            style.visibility === 'hidden' ||
+            style.pointerEvents === 'none' ||
+            Number(style.opacity || '1') < 0.15
+          ) {
+            return true;
+          }
+          return false;
+        };
+
+        const isVisibleRect = (r: DOMRect, minY: number, maxY: number, minX: number, maxX: number) =>
+          r.width >= 16 &&
+          r.width <= 68 &&
+          r.height >= 16 &&
+          r.height <= 68 &&
+          r.top >= minY &&
+          r.bottom <= maxY &&
+          r.left >= minX &&
+          r.right <= maxX;
+
+        if (activeMode === 'feed') {
+          // 1. Locate the "СЕГОДНЯ / BUGUN / TODAY" recent grades widget first
+          const headings = Array.from(
+            document.querySelectorAll<HTMLElement>('h1, h2, h3, h4, div, span, p, section'),
+          );
+          const todayNode = headings.find((el) => {
+            if (el.children.length > 2) return false;
+            const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+            return /^(сегодня|bugun|today)$/i.test(t);
+          });
+
+          const scopeRoot =
+            todayNode?.closest('section, article, [class*="widget" i], [class*="block" i], [class*="card" i], [class*="marks" i]') ||
+            todayNode?.parentElement?.parentElement ||
+            null;
+
+          if (scopeRoot) {
+            const scopedCandidates = Array.from(
+              scopeRoot.querySelectorAll<HTMLElement>(
+                'button, a, [role="button"], [class*="next" i], [class*="arrow" i], [class*="right" i]',
+              ),
+            )
+              .filter((el) => !isExcluded(el))
+              .map((el) => ({ el, r: el.getBoundingClientRect() }))
+              .filter(({ r }) => isVisibleRect(r, 120, 620, 200, 1180))
+              .sort((a, b) => b.r.left - a.r.left);
+
+            const scopedNext = scopedCandidates.find(({ el }) => {
+              const meta = `${el.className || ''} ${el.getAttribute('aria-label') || ''}`.toLowerCase();
+              const hasSvg = Boolean(el.querySelector('svg'));
+              const txt = (el.textContent || '').trim();
+              return (
+                hasSvg ||
+                /^[>›→]$/.test(txt) ||
+                meta.includes('next') ||
+                meta.includes('right') ||
+                meta.includes('arrow')
+              );
+            });
+
+            if (scopedNext) {
+              return {
+                x: Math.round(scopedNext.r.left + scopedNext.r.width / 2),
+                y: Math.round(scopedNext.r.top + scopedNext.r.height / 2),
+                method: 'feed-scoped-right',
+              };
+            }
+          }
+        }
+
+        // 2. Explicit right/next selectors anywhere in upper-middle content area
+        const explicitSelectors = [
+          '[class*="marks" i] [class*="next" i]',
+          '[class*="marks" i] [class*="right" i]',
+          '[class*="mark" i] [class*="next" i]',
+          '[class*="carousel" i] [class*="next" i]',
+          '[class*="slider" i] [class*="next" i]',
+          '[aria-label*="next" i]',
+          '[aria-label*="вперед" i]',
+          '[aria-label*="keyingi" i]',
+        ];
+
+        const explicitMatches: Array<{ x: number; y: number; left: number; method: string }> = [];
+        for (const sel of explicitSelectors) {
+          const els = Array.from(document.querySelectorAll<HTMLElement>(sel));
+          for (const el of els) {
+            if (el.closest('nav, header') || isExcluded(el)) continue;
+            const r = el.getBoundingClientRect();
+            if (isVisibleRect(r, 140, 680, 240, 1260)) {
+              explicitMatches.push({
+                x: Math.round(r.left + r.width / 2),
+                y: Math.round(r.top + r.height / 2),
+                left: r.left,
+                method: 'explicit-next',
+              });
+            }
+          }
+        }
+        if (explicitMatches.length > 0) {
+          explicitMatches.sort((a, b) => b.left - a.left);
+          const pick = explicitMatches[0];
+          return { x: pick.x, y: pick.y, method: pick.method };
+        }
+
+        // 3. Fallback: rightmost circular SVG/chevron button in content band
+        const clickables = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            'button, [role="button"], span[class*="arrow" i], div[class*="arrow" i], div[class*="next" i]',
+          ),
+        );
+        const chevrons = clickables
+          .filter((el) => !el.closest('nav, header') && !isExcluded(el))
+          .map((el) => ({ el, r: el.getBoundingClientRect() }))
+          .filter(({ el, r }) => {
+            const hasSvgOrChevron =
+              Boolean(el.querySelector('svg')) || /^[>›→]$/.test((el.textContent || '').trim());
+            const minX = activeMode === 'feed' ? 320 : 850;
+            return hasSvgOrChevron && isVisibleRect(r, 170, 620, minX, 1260);
+          })
+          .sort((a, b) => b.r.left - a.r.left);
+
+        if (chevrons.length > 0) {
+          const pick = chevrons[0];
+          return {
+            x: Math.round(pick.r.left + pick.r.width / 2),
+            y: Math.round(pick.r.top + pick.r.height / 2),
+            method: 'rightmost-chevron',
+          };
+        }
+
+        return null;
+      }, mode)
+      .catch(() => null);
+
+    if (!target) return { clicked: false, method: 'not-found' };
+
+    await session.page.mouse.move(target.x, target.y).catch(() => {});
+    await session.page.mouse.click(target.x, target.y).catch(() => {});
+    return { clicked: true, method: target.method };
+  }
+
+  private async clickLeftDiaryArrow(session: ManagedSession): Promise<boolean> {
+    if (session.page.isClosed()) return false;
+    const target = await session.page
+      .evaluate(() => {
+        const clickables = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            'button, [role="button"], [class*="prev" i], [class*="left" i], [class*="arrow" i]',
+          ),
+        );
+        const match = clickables.find((el) => {
+          if (el.closest('nav, header')) return false;
+          if ((el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true') {
+            return false;
+          }
+          const r = el.getBoundingClientRect();
+          const hasSvgOrChevron =
+            Boolean(el.querySelector('svg')) || /^[<‹←]$/.test((el.textContent || '').trim());
+          return (
+            hasSvgOrChevron &&
+            r.width >= 16 &&
+            r.width <= 68 &&
+            r.height >= 16 &&
+            r.height <= 68 &&
+            r.top >= 200 &&
+            r.bottom <= 650 &&
+            r.left >= 10 &&
+            r.left <= 240
+          );
+        });
+        if (!match) return null;
+        const r = match.getBoundingClientRect();
+        return {
+          x: Math.round(r.left + r.width / 2),
+          y: Math.round(r.top + r.height / 2),
+        };
+      })
+      .catch(() => null);
+
+    if (!target) return false;
+    await session.page.mouse.click(target.x, target.y).catch(() => {});
+    return true;
+  }
+
   private async browseGradesSequence(session: ManagedSession): Promise<void> {
     if (session.page.isClosed()) return;
     try {
+      // 1. Always start on /userfeed so the "СЕГОДНЯ / BUGUN" grade cards carousel is visible
       const curUrl = session.page.url();
-      if (
-        !curUrl.includes('userfeed') &&
-        !curUrl.includes('marks') &&
-        !curUrl.includes('diary') &&
-        !curUrl.includes('kundalik')
-      ) {
+      if (!curUrl.includes('userfeed')) {
         await session.page
           .goto('https://emaktab.uz/userfeed', { waitUntil: 'domcontentloaded', timeout: 12000 })
           .catch(() => {});
       }
 
-      await this.waitForEmaktabHydration(session, 6000);
-      await session.page.waitForTimeout(450);
+      await this.waitForEmaktabContentReady(session, 5000);
+      await session.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+      await session.page.waitForTimeout(500);
       await this.captureFrame(session, true);
 
-      session.currentOperation = 'Stepping through recent grades on feed';
+      session.currentOperation = 'Showing grades and advancing arrow carousel';
       this.pushTimeline(session, 'action', 'Scanning recent grades carousel on eMaktab feed.');
       this.emitSessionUpdate(session);
 
-      // Step through the grades/marks carousel visibly on /userfeed (arrow > button next to grade cards)
-      for (let step = 1; step <= 3; step++) {
-        const clickedArrow = await session.page
-          .evaluate(() => {
-            const explicitSelectors = [
-              '[class*="marks"] button[class*="next" i]',
-              '[class*="marks"] [class*="arrow" i]',
-              '[class*="mark" i] [class*="next" i]',
-              '[class*="carousel"] button[class*="next" i]',
-              '[class*="slider"] button[class*="next" i]',
-              '[aria-label*="next" i]',
-              '[aria-label*="вперед" i]',
-              '[aria-label*="keyingi" i]',
-            ];
-            for (const sel of explicitSelectors) {
-              const candidates = Array.from(document.querySelectorAll<HTMLElement>(sel));
-              const visible = candidates.find((el) => {
-                const r = el.getBoundingClientRect();
-                return r.width >= 10 && r.height >= 10 && r.top >= 100 && r.top <= 620;
-              });
-              if (visible) {
-                visible.click();
-                return 'selector';
-              }
-            }
+      // Step through the grades carousel via the right arrow (>) visibly on /userfeed
+      let prevFingerprint = await this.getVisibleGradesFingerprint(session);
+      for (let step = 1; step <= 4; step++) {
+        const arrowRes = await this.clickRightGradesArrow(session, 'feed');
+        if (!arrowRes.clicked) break;
 
-            // Fallback: look for circular SVG arrow button positioned near top-middle feed cards (y: 220..520, x: 340..660)
-            const clickables = Array.from(
-              document.querySelectorAll<HTMLElement>('button, a, [role="button"], span[class*="arrow" i], div[class*="arrow" i], div[class*="next" i]'),
-            );
-            const rightChevron = clickables.find((el) => {
-              const r = el.getBoundingClientRect();
-              const hasSvgOrChevron = Boolean(el.querySelector('svg')) || /^[>›→]$/.test((el.textContent || '').trim());
-              return (
-                hasSvgOrChevron &&
-                r.width >= 16 &&
-                r.width <= 54 &&
-                r.height >= 16 &&
-                r.height <= 54 &&
-                r.top >= 220 &&
-                r.top <= 520 &&
-                r.left >= 340 &&
-                r.left <= 700
-              );
-            });
-            if (rightChevron) {
-              rightChevron.click();
-              return 'chevron';
-            }
-            return null;
-          })
-          .catch(() => null);
-
-        if (!clickedArrow) break;
-        session.currentOperation = `Advancing grades view (${step}/3)`;
-        this.pushTimeline(session, 'action', `Advancing grade cards (${step}/3) on live viewport.`);
-        await session.page.waitForTimeout(550);
+        session.currentOperation = `Advancing grades carousel (${step}/4)`;
+        this.pushTimeline(session, 'action', `Clicked grades right arrow (${step}/4).`);
+        await session.page.waitForTimeout(850);
         await this.captureFrame(session, true);
+
+        const nextFingerprint = await this.getVisibleGradesFingerprint(session);
+        if (nextFingerprint && nextFingerprint === prevFingerprint && step >= 2) {
+          break;
+        }
+        prevFingerprint = nextFingerprint;
       }
 
-      // 2. Navigate directly to Student Diary / Marks page (Дневник / Kundalik / Baholar / Оценки)
+      // 2. Check Diary / Marks page ("Дневник" / "Baholar"), protecting against blank white viewports
       const gradesLink = await session.page
         .evaluate(() => {
           const links = Array.from(document.querySelectorAll('a[href]')) as HTMLAnchorElement[];
@@ -631,54 +939,79 @@ class BrowserSessionManager extends EventEmitter {
         await session.page
           .goto(gradesLink.href, { waitUntil: 'domcontentloaded', timeout: 12000 })
           .catch(() => {});
-        await this.waitForEmaktabHydration(session, 5500);
-        await session.page.waitForTimeout(450);
-        await this.captureFrame(session, true);
+        await this.waitForEmaktabContentReady(session, 5500);
+        await session.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+        await session.page.waitForTimeout(550);
 
-        // If on diary page and there is an inner Marks / Grades / Quarter tab, step into it too
-        const innerTab = await session.page
-          .evaluate(() => {
-            const links = Array.from(document.querySelectorAll('a[href]')) as HTMLAnchorElement[];
-            const kws = ['оценки', 'baholar', 'marks', 'итог', 'chorak'];
-            for (const kw of kws) {
-              const found = links.find((a) => {
-                const text = (a.textContent || '').toLowerCase();
-                const href = (a.href || '').toLowerCase();
+        let diaryVisible = await this.hasVisibleGradesContent(session);
+
+        // If Dnevnik "Текущая" renders blank white, try switching to "По четвертям / Quarter" tab
+        if (!diaryVisible) {
+          const clickedQuarterTab = await session.page
+            .evaluate(() => {
+              const buttons = Array.from(
+                document.querySelectorAll<HTMLElement>('button, a, [role="tab"], [role="button"]'),
+              );
+              const tab = buttons.find((el) => {
+                const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
                 return (
-                  href.includes('emaktab.uz') &&
-                  href !== window.location.href &&
-                  (text.includes(kw) || href.includes(kw))
+                  txt.includes('четверт') ||
+                  txt.includes('chorak') ||
+                  txt.includes('quarter') ||
+                  txt.includes('итог')
                 );
               });
-              if (found) {
-                return {
-                  text: (found.textContent || '').replace(/\s+/g, ' ').trim(),
-                  href: found.href,
-                };
-              }
-            }
-            return null;
-          })
-          .catch(() => null);
+              if (!tab) return false;
+              tab.click();
+              return true;
+            })
+            .catch(() => false);
 
-        if (innerTab && isAllowedEmaktabUrl(innerTab.href)) {
-          await session.page
-            .goto(innerTab.href, { waitUntil: 'domcontentloaded', timeout: 10000 })
-            .catch(() => {});
-          await this.waitForEmaktabHydration(session, 4500);
-          await session.page.waitForTimeout(450);
-          await this.captureFrame(session, true);
+          if (clickedQuarterTab) {
+            session.currentOperation = 'Opening quarter grades table';
+            this.pushTimeline(session, 'action', 'Switched Diary view to Quarter grades tab.');
+            await this.waitForEmaktabContentReady(session, 3500);
+            await session.page.waitForTimeout(750);
+            diaryVisible = await this.hasVisibleGradesContent(session);
+          }
         }
 
-        // Scroll through the grades list/table so grades are clearly visible on screen
-        await session.page.evaluate(() => window.scrollBy(0, 320)).catch(() => {});
-        await session.page.waitForTimeout(350);
-        await this.captureFrame(session, true);
-      } else {
-        // If no separate grades link was clicked, ensure feed is scrolled slightly to reveal grade cards clearly
-        await session.page.evaluate(() => window.scrollBy(0, 140)).catch(() => {});
-        await session.page.waitForTimeout(300);
-        await this.captureFrame(session, true);
+        // If still blank, try clicking the left (<) or right (>) arrow on Dnevnik to reveal populated columns
+        if (!diaryVisible) {
+          const movedLeft = await this.clickLeftDiaryArrow(session);
+          if (movedLeft) {
+            await session.page.waitForTimeout(900);
+            diaryVisible = await this.hasVisibleGradesContent(session);
+          }
+        }
+
+        if (diaryVisible) {
+          await this.captureFrame(session, true);
+          // If Dnevnik itself has a populated arrow carousel, advance one visible step
+          const diaryArrow = await this.clickRightGradesArrow(session, 'diary');
+          if (diaryArrow.clicked) {
+            await session.page.waitForTimeout(700);
+            const stillVisible = await this.hasVisibleGradesContent(session);
+            if (stillVisible) {
+              await this.captureFrame(session, true);
+            }
+          }
+        } else {
+          // NEVER leave the live viewport on a blank white Dnevnik screen — return cleanly to /userfeed
+          session.currentOperation = 'Returning to /userfeed so grades remain visible';
+          this.pushTimeline(
+            session,
+            'info',
+            'Diary tab rendered empty/white viewport; returned to eMaktab feed grades view.',
+          );
+          await session.page
+            .goto('https://emaktab.uz/userfeed', { waitUntil: 'domcontentloaded', timeout: 12000 })
+            .catch(() => {});
+          await this.waitForEmaktabContentReady(session, 4500);
+          await session.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+          await session.page.waitForTimeout(550);
+          await this.captureFrame(session, true);
+        }
       }
 
       session.currentUrl = session.page.url();
@@ -688,6 +1021,13 @@ class BrowserSessionManager extends EventEmitter {
     } catch {
       // Non-fatal: keep authenticated session active even if grade navigation timed out
     }
+  }
+
+  public async browseGrades(uid: string, accountId: string): Promise<SessionSnapshot | null> {
+    const session = this.sessions.get(this.sessionKey(uid, accountId));
+    if (!session || session.page.isClosed()) return null;
+    await this.browseGradesSequence(session);
+    return this.toSnapshot(session);
   }
 
   private async inspectPortalLoginActivity(
@@ -1084,11 +1424,16 @@ class BrowserSessionManager extends EventEmitter {
     }
 
     if (isAllowedEmaktabUrl(url)) {
+      const wasConnected = session.status === 'connected';
       session.status = 'connected';
       session.lastError = null;
-      session.lastLoginAt = new Date().toISOString();
-      session.currentOperation = 'Authenticated session active';
-      this.pushTimeline(session, 'success', `Authenticated on ${url}`);
+      if (!session.lastLoginAt) {
+        session.lastLoginAt = new Date().toISOString();
+      }
+      if (!wasConnected) {
+        session.currentOperation = 'Authenticated session active';
+        this.pushTimeline(session, 'success', `Authenticated on ${url}`);
+      }
     }
   }
 

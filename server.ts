@@ -1354,6 +1354,21 @@ app.post('/api/sessions/:accountId/inspect-login', requireFirebaseAuth, async (r
   }
 });
 
+app.post('/api/sessions/:accountId/browse-grades', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const snap = await browserManager.browseGrades(req.user!.uid, String(req.params.accountId));
+    if (!snap) {
+      res.status(404).json({ error: 'No active session found for this account.' });
+      return;
+    }
+    res.json({ session: snap });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to browse student grades.',
+    });
+  }
+});
+
 app.post('/api/sessions/:accountId/interact', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
   const uid = req.user!.uid;
   const accountId = String(req.params.accountId);

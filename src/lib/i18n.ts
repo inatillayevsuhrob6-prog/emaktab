@@ -86,6 +86,7 @@ export interface Translations {
     resetVaultHint: string;
     switchToCreateHint: string;
     signOutAndSwitch: string;
+    rememberVaultDeviceLabel: string;
   };
   common: {
     save: string;
@@ -218,6 +219,7 @@ export interface Translations {
     resume: string;
     stop: string;
     reload: string;
+    browseGradesBtn: string;
     timelineTitle: string;
     interactiveHelp: string;
     typeInputPlaceholder: string;
@@ -406,6 +408,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       resetVaultHint: 'Eski ombor parolini eslay olmasangiz, bir bosishda yangilab tizimga kiring.',
       switchToCreateHint: 'Bu login bilan hisob hali ochilmaganmi? Shu ma’lumotlar bilan yangi hisob yaratish →',
       signOutAndSwitch: 'Akkauntdan chiqish / Boshqa hisob',
+      rememberVaultDeviceLabel: 'Shu qurilmada eslab qolish (keyingi safar avtomatik ochiladi)',
     },
     common: {
       save: 'Saqlash',
@@ -538,6 +541,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       resume: 'Davom ettirish',
       stop: 'To‘xtatish',
       reload: 'Qayta yuklash',
+      browseGradesBtn: 'Baholarni strelkadan ko‘rish',
       timelineTitle: 'Jonli faoliyat xronologiyasi',
       interactiveHelp: 'CAPTCHA yoki 2FA uchun ekrandagi maydonni bosing va matn yuboring:',
       typeInputPlaceholder: 'Matn yoki CAPTCHA belgilarini kiriting...',
@@ -735,6 +739,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       resetVaultHint: 'Reset your vault key in one click if you do not remember your previous passphrase.',
       switchToCreateHint: 'No account with this login yet? Create a new account with these credentials →',
       signOutAndSwitch: 'Sign Out / Switch Account',
+      rememberVaultDeviceLabel: 'Remember on this device (auto-unlock next time)',
     },
     common: {
       save: 'Save',
@@ -867,6 +872,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       resume: 'Resume',
       stop: 'Stop',
       reload: 'Reload',
+      browseGradesBtn: 'Advance Grades',
       timelineTitle: 'Activity Timeline',
       interactiveHelp: 'Click directly on the live page above or send input for CAPTCHA / 2FA:',
       typeInputPlaceholder: 'Type text or CAPTCHA characters...',
@@ -1064,6 +1070,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       resetVaultHint: 'Если не помните старый мастер-пароль, сбросьте хранилище и войдите в один клик.',
       switchToCreateHint: 'Еще нет аккаунта? Создать новый аккаунт с этими данными →',
       signOutAndSwitch: 'Выйти / Сменить аккаунт',
+      rememberVaultDeviceLabel: 'Запомнить на этом устройстве (автовход без повторного ввода)',
     },
     common: {
       save: 'Сохранить',
@@ -1196,6 +1203,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       resume: 'Продолжить',
       stop: 'Стоп',
       reload: 'Обновить',
+      browseGradesBtn: 'Листать оценки',
       timelineTitle: 'Лента событий сессии',
       interactiveHelp: 'Нажмите прямо на экран браузера или отправьте текст для CAPTCHA / 2FA:',
       typeInputPlaceholder: 'Введите текст или символы CAPTCHA...',
