@@ -1,0 +1,654 @@
+import { useRef, useState, type FormEvent, type MouseEvent } from 'react';
+import {
+  AlertTriangle,
+  Clock,
+  CornerDownLeft,
+  Globe,
+  Layers,
+  Loader2,
+  Monitor,
+  Pause,
+  Play,
+  RefreshCw,
+  Send,
+  Smartphone,
+  Square,
+} from 'lucide-react';
+import type { BatchLoginJob, EmaktabAccount, SessionSnapshot } from '../types/nexus.ts';
+import type { Translations } from '../lib/i18n.ts';
+import { StatusIndicator } from './StatusIndicator.tsx';
+
+interface LiveBrowserWindowProps {
+  t: Translations;
+  accounts: EmaktabAccount[];
+  selectedAccountId: string;
+  onSelectAccount: (accountId: string) => void;
+  sessions: Record<string, SessionSnapshot>;
+  batchJob: BatchLoginJob | null;
+  autoFollowBatch: boolean;
+  onToggleAutoFollow: (val: boolean) => void;
+  onPauseBatch: () => Promise<void>;
+  onResumeBatch: () => Promise<void>;
+  onStopBatch: () => Promise<void>;
+  onStartSession: (account: EmaktabAccount) => Promise<void>;
+  onPauseSession: (accountId: string) => Promise<void>;
+  onResumeSession: (accountId: string) => Promise<void>;
+  onStopSession: (accountId: string) => Promise<void>;
+  onReloadSession: (accountId: string) => Promise<void>;
+  onInspectLogin?: (accountId: string) => Promise<void>;
+  onInteract: (
+    accountId: string,
+    payload: {
+      type: 'click' | 'type' | 'key' | 'navigate';
+      x?: number;
+      y?: number;
+      text?: string;
+      submitEnter?: boolean;
+      key?: string;
+      url?: string;
+    },
+  ) => Promise<void>;
+  compact?: boolean;
+}
+
+export function LiveBrowserWindow({
+  t,
+  accounts,
+  selectedAccountId,
+  onSelectAccount,
+  sessions,
+  batchJob,
+  autoFollowBatch,
+  onToggleAutoFollow,
+  onPauseBatch,
+  onResumeBatch,
+  onStopBatch,
+  onStartSession,
+  onPauseSession,
+  onResumeSession,
+  onStopSession,
+  onReloadSession,
+  onInspectLogin,
+  onInteract,
+  compact = false,
+}: LiveBrowserWindowProps) {
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const [textInput, setTextInput] = useState('');
+  const [sendingInput, setSendingInput] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [inspectingLogin, setInspectingLogin] = useState(false);
+
+  const selectedAccount = accounts.find((a) => a.id === selectedAccountId) || accounts[0] || null;
+  const session = selectedAccount ? sessions[selectedAccount.id] : undefined;
+  const status = session?.status || 'disconnected';
+  const hasViewport = Boolean(session && (status !== 'disconnected' || session.frameDataUrl));
+  const isReleasedProof = Boolean(session?.currentOperation?.includes('context released'));
+  const isInteractiveContext = Boolean(session && status !== 'disconnected' && !isReleasedProof);
+
+  const handleCanvasClick = async (e: MouseEvent<HTMLImageElement>) => {
+    if (!selectedAccount || !imgRef.current || !isInteractiveContext) return;
+    const rect = imgRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const scaleX = 1280 / rect.width;
+    const scaleY = 780 / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+    await onInteract(selectedAccount.id, { type: 'click', x, y });
+  };
+
+  const handleSendText = async (e: FormEvent, submitEnter = false) => {
+    e.preventDefault();
+    if (!selectedAccount || !textInput.trim() || !isInteractiveContext) return;
+    setSendingInput(true);
+    try {
+      await onInteract(selectedAccount.id, {
+        type: 'type',
+        text: textInput,
+        submitEnter,
+      });
+      setTextInput('');
+    } finally {
+      setSendingInput(false);
+    }
+  };
+
+  const handleStart = async () => {
+    if (!selectedAccount) return;
+    setStarting(true);
+    try {
+      await onStartSession(selectedAccount);
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const batchPct =
+    batchJob && batchJob.total > 0
+      ? Math.round((batchJob.completed / batchJob.total) * 100)
+      : 0;
+  const batchActive = batchJob?.status === 'running' || batchJob?.status === 'paused';
+
+  return (
+    <div className="space-y-4">
+      {/* Live Batch Queue Strip (30+ Student Accounts Monitor) */}
+      {batchJob && (
+        <div className="p-4 rounded-xl bg-[#0B1120] border border-slate-800/90 space-y-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 min-w-0">
+              <div className="flex items-center gap-2">
+                <Layers className="w-4 h-4 text-blue-400 shrink-0" />
+                <h3 className="font-display text-sm font-semibold text-white">
+                  {t.scheduler.batchTitle}
+                </h3>
+              </div>
+              <span aria-hidden="true" className="text-slate-600">
+                ·
+              </span>
+              <StatusIndicator
+                status={batchJob.status}
+                label={t.statuses[batchJob.status as keyof typeof t.statuses] || batchJob.status}
+              />
+              <span aria-hidden="true" className="text-slate-600">
+                ·
+              </span>
+              <span className="font-mono text-xs text-slate-300 tabular-nums">
+                {batchJob.completed}/{batchJob.total} ({batchPct}%)
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#060913] border border-slate-800 text-xs text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoFollowBatch}
+                  onChange={(e) => onToggleAutoFollow(e.target.checked)}
+                  className="rounded border-slate-600 bg-slate-900 text-blue-600 focus:ring-blue-500"
+                />
+                <span>{t.scheduler.autoFollowLabel}</span>
+              </label>
+
+              {batchActive && (
+                <>
+                  {batchJob.status === 'paused' ? (
+                    <button
+                      type="button"
+                      onClick={() => void onResumeBatch()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>{t.scheduler.resumeBatch}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void onPauseBatch()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/30 text-amber-300 text-xs font-medium cursor-pointer"
+                    >
+                      <Pause className="w-3.5 h-3.5" />
+                      <span>{t.scheduler.pauseBatch}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void onStopBatch()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/30 text-rose-300 text-xs font-medium cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                    <span>{t.scheduler.stopBatch}</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Progress Bar + Counters */}
+          <div className="space-y-2">
+            <div className="h-2 w-full rounded-full bg-[#060913] overflow-hidden border border-slate-800/80">
+              <div
+                style={{ width: `${batchPct}%` }}
+                className="h-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-300"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono tabular-nums">
+              <span className="text-emerald-400">
+                {t.scheduler.succeededLabel}: {batchJob.succeeded}
+              </span>
+              <span className="text-amber-400">
+                {t.scheduler.actionRequiredLabel}: {batchJob.requiresAction}
+              </span>
+              <span className="text-rose-400">
+                {t.scheduler.failedLabel}: {batchJob.failed}
+              </span>
+              {batchJob.activeAccountLabel && (
+                <span className="text-blue-300 truncate">
+                  → {batchJob.activeAccountLabel}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Clickable 30+ Student Tiles */}
+          <div>
+            <div className="text-[11px] text-slate-400 mb-2">{t.liveBrowser.batchStripTitle}</div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2 max-h-40 overflow-y-auto pr-1">
+              {batchJob.items.map((item) => {
+                const isSelected = selectedAccount?.id === item.accountId;
+                const dotColor =
+                  item.status === 'connected'
+                    ? 'bg-emerald-400'
+                    : item.status === 'connecting'
+                      ? 'bg-blue-400 animate-pulse'
+                      : item.status === 'requires_action'
+                        ? 'bg-amber-400'
+                        : item.status === 'error'
+                          ? 'bg-rose-400'
+                          : 'bg-slate-600';
+
+                return (
+                  <button
+                    key={item.accountId}
+                    type="button"
+                    onClick={() => onSelectAccount(item.accountId)}
+                    className={`px-2.5 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-blue-600/20 border-blue-500/50 text-white'
+                        : 'bg-[#060913] border-slate-800/80 hover:border-slate-700 text-slate-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
+                      <span className="text-[11px] font-medium truncate">{item.accountLabel}</span>
+                    </div>
+                    <div className="text-[10px] font-mono text-slate-500 truncate mt-0.5">
+                      {item.username}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Window Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-xl bg-[#0B1120] border border-slate-800/80">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center gap-2.5">
+            {isInteractiveContext && (
+              <span className="inline-block w-2 h-2 rounded-full bg-blue-400 animate-pulse shrink-0" />
+            )}
+            <h2 className="font-display text-base font-bold tracking-wide text-white">
+              {t.liveBrowser.windowTitle}
+            </h2>
+            <span aria-hidden="true" className="text-slate-600">
+              ·
+            </span>
+            <StatusIndicator
+              status={status}
+              label={t.statuses[status as keyof typeof t.statuses] || status}
+            />
+          </div>
+          {!compact && <p className="text-xs text-slate-400">{t.liveBrowser.subtitle}</p>}
+        </div>
+
+        {/* Account Selector + Session Controls */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <select
+            value={selectedAccount?.id || ''}
+            onChange={(e) => onSelectAccount(e.target.value)}
+            aria-label={t.liveBrowser.selectAccount}
+            className="px-3 py-1.5 rounded-lg bg-[#060913] border border-slate-700/80 text-xs text-slate-100 focus:border-blue-500 focus:outline-none max-w-[220px]"
+          >
+            {accounts.length === 0 ? (
+              <option value="">{t.common.noData}</option>
+            ) : (
+              accounts.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  {acc.label} ({acc.username})
+                </option>
+              ))
+            )}
+          </select>
+
+          {!isInteractiveContext ? (
+            <button
+              type="button"
+              disabled={!selectedAccount || starting}
+              onClick={() => void handleStart()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {starting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Play className="w-3.5 h-3.5" />
+              )}
+              <span>{isReleasedProof ? t.common.reconnect : t.liveBrowser.start}</span>
+            </button>
+          ) : (
+            <>
+              {session?.paused ? (
+                <button
+                  type="button"
+                  onClick={() => selectedAccount && void onResumeSession(selectedAccount.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>{t.liveBrowser.resume}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => selectedAccount && void onPauseSession(selectedAccount.id)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/30 text-amber-300 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Pause className="w-3.5 h-3.5" />
+                  <span>{t.liveBrowser.pause}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => selectedAccount && void onReloadSession(selectedAccount.id)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{t.liveBrowser.reload}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => selectedAccount && void onStopSession(selectedAccount.id)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/30 text-rose-300 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Square className="w-3.5 h-3.5" />
+                <span>{t.liveBrowser.stop}</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Metadata Strip: Current URL + Operation */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="px-4 py-2.5 rounded-xl bg-[#0B1120] border border-slate-800/80 flex items-center gap-3 min-w-0">
+          <Globe className="w-4 h-4 text-blue-400 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[11px] text-slate-500">{t.liveBrowser.currentUrl}</div>
+            <div className="font-mono text-xs text-slate-200 truncate">
+              {session?.currentUrl || 'https://emaktab.uz/'}
+            </div>
+          </div>
+        </div>
+        <div className="px-4 py-2.5 rounded-xl bg-[#0B1120] border border-slate-800/80 flex items-center justify-between gap-3 min-w-0">
+          <div className="min-w-0">
+            <div className="text-[11px] text-slate-500">{t.liveBrowser.currentOperation}</div>
+            <div className="text-xs text-slate-200 truncate">
+              {session?.currentOperation || t.statuses.disconnected}
+            </div>
+          </div>
+          {session?.frameUpdatedAt && (
+            <span className="font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap shrink-0">
+              {new Date(session.frameUpdatedAt).toLocaleTimeString()}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Last Login & Device Detection Bar (Portal / Phone / Desktop + Nexus) */}
+      {selectedAccount && (
+        <div className="px-4 py-3 rounded-xl bg-[#0B1120] border border-slate-800/80 space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 text-xs min-w-0">
+              {(() => {
+                const portalAt =
+                  session?.portalLastActivityAt || selectedAccount.portalLastActivityAt || '';
+                const portalDev =
+                  session?.portalLastDevice || selectedAccount.portalLastDevice || '';
+                const portalType =
+                  (session?.portalDeviceType && session.portalDeviceType !== 'unknown'
+                    ? session.portalDeviceType
+                    : selectedAccount.portalDeviceType) || 'unknown';
+                const nexusAt = session?.lastLoginAt || selectedAccount.lastLoginAt || '';
+
+                return (
+                  <>
+                    <div className="flex items-center gap-2 min-w-0">
+                      {portalType === 'mobile' ? (
+                        <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+                      ) : portalType === 'desktop' ? (
+                        <Monitor className="w-4 h-4 text-blue-400 shrink-0" />
+                      ) : (
+                        <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <span className="text-slate-400">{t.accounts.portalVisitLabel}: </span>
+                        {portalAt || portalDev ? (
+                          <span className="text-slate-100 font-medium">
+                            {portalType === 'mobile'
+                              ? t.accounts.deviceMobile
+                              : portalType === 'desktop'
+                                ? t.accounts.deviceDesktop
+                                : ''}
+                            {portalDev ? ` (${portalDev})` : ''}
+                            {portalAt ? ` · ${portalAt}` : ''}
+                          </span>
+                        ) : (
+                          <span className="text-slate-500">{t.accounts.deviceUnknown}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <span aria-hidden="true" className="text-slate-700 hidden sm:inline">
+                      |
+                    </span>
+
+                    <div className="font-mono text-[11px] text-slate-300 tabular-nums">
+                      <span className="text-slate-500 font-sans">{t.accounts.nexusLoginLabel}: </span>
+                      {nexusAt ? new Date(nexusAt).toLocaleString() : t.common.never}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+
+            {isInteractiveContext && status === 'connected' && onInspectLogin && (
+              <button
+                type="button"
+                disabled={inspectingLogin}
+                onClick={async () => {
+                  if (!selectedAccount) return;
+                  setInspectingLogin(true);
+                  try {
+                    await onInspectLogin(selectedAccount.id);
+                  } finally {
+                    setInspectingLogin(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 border border-slate-700/80 text-[11px] font-medium text-slate-200 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {inspectingLogin ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
+                ) : (
+                  <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
+                )}
+                <span>{t.accounts.inspectLoginBtn}</span>
+              </button>
+            )}
+          </div>
+
+          {session?.portalRecentLogins && session.portalRecentLogins.length > 0 && (
+            <div className="pt-2 border-t border-slate-800/70 space-y-1.5">
+              <div className="text-[11px] font-medium text-slate-400">
+                {t.accounts.recentLoginsTitle}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {session.portalRecentLogins.slice(0, 4).map((rec, idx) => (
+                  <div
+                    key={`${rec.timestamp}-${idx}`}
+                    className="px-3 py-2 rounded-lg bg-[#060913] border border-slate-800/80 flex items-center justify-between gap-2 text-[11px]"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {rec.deviceType === 'mobile' ? (
+                        <Smartphone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      ) : rec.deviceType === 'desktop' ? (
+                        <Monitor className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                      ) : (
+                        <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      )}
+                      <span className="text-slate-200 truncate">
+                        {rec.device ||
+                          (rec.deviceType === 'mobile'
+                            ? t.accounts.deviceMobile
+                            : rec.deviceType === 'desktop'
+                              ? t.accounts.deviceDesktop
+                              : rec.raw)}
+                      </span>
+                    </div>
+                    <span className="font-mono text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                      {rec.timestamp || rec.ip || ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* CAPTCHA / 2FA Action Alert */}
+      {status === 'requires_action' && (
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-xs text-amber-200">
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <span>{t.liveBrowser.captchaBanner}</span>
+        </div>
+      )}
+
+      {/* Main Browser Viewport + Timeline Grid */}
+      <div className={`grid grid-cols-1 ${compact ? '' : 'xl:grid-cols-12'} gap-4`}>
+        {/* Live Chromium Frame Canvas */}
+        <div
+          className={`${
+            compact ? '' : 'xl:col-span-8'
+          } rounded-xl bg-[#060913] border border-slate-800/90 overflow-hidden flex flex-col`}
+        >
+          {!hasViewport ? (
+            <div className="aspect-[16/10] flex flex-col items-center justify-center p-8 text-center space-y-3">
+              <Globe className="w-10 h-10 text-slate-600" />
+              <div className="font-display text-base font-semibold text-slate-200">
+                {t.liveBrowser.noActiveSessions}
+              </div>
+              <p className="text-xs text-slate-400 max-w-md">{t.liveBrowser.noActiveDesc}</p>
+            </div>
+          ) : session?.frameDataUrl ? (
+            <div className="relative bg-black">
+              <img
+                ref={imgRef}
+                src={session.frameDataUrl}
+                alt={`Live browser viewport for ${session.accountLabel}`}
+                onClick={(e) => void handleCanvasClick(e)}
+                className={`w-full h-auto block select-none ${
+                  isInteractiveContext ? 'cursor-crosshair' : 'cursor-default'
+                }`}
+              />
+            </div>
+          ) : (
+            <div className="aspect-[16/10] flex flex-col items-center justify-center gap-3 text-slate-400">
+              <Loader2 className="w-6 h-6 animate-spin text-blue-400" />
+              <span className="text-xs">{t.liveBrowser.frameWaiting}</span>
+            </div>
+          )}
+
+          {/* Interactive Keyboard / CAPTCHA Input Passthrough Bar */}
+          {isInteractiveContext && (
+            <form
+              onSubmit={(e) => void handleSendText(e, false)}
+              className="p-3 border-t border-slate-800/80 bg-[#0B1120] space-y-2"
+            >
+              <div className="text-[11px] text-slate-400">{t.liveBrowser.interactiveHelp}</div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={textInput}
+                  onChange={(e) => setTextInput(e.target.value)}
+                  placeholder={t.liveBrowser.typeInputPlaceholder}
+                  className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-[#060913] border border-slate-700/80 focus:border-blue-500 focus:outline-none text-xs text-white"
+                />
+                <button
+                  type="submit"
+                  disabled={sendingInput || !textInput}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-medium text-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{t.liveBrowser.sendText}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={sendingInput || !textInput}
+                  onClick={(e) => void handleSendText(e as unknown as FormEvent, true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-xs font-medium text-white whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <CornerDownLeft className="w-3.5 h-3.5" />
+                  <span>{t.liveBrowser.sendWithEnter}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    selectedAccount &&
+                    void onInteract(selectedAccount.id, { type: 'key', key: 'Backspace' })
+                  }
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] text-slate-300 cursor-pointer"
+                >
+                  Backspace
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {/* Live Activity Timeline */}
+        <div
+          className={`${
+            compact ? '' : 'xl:col-span-4'
+          } p-4 rounded-xl bg-[#0B1120] border border-slate-800/80 flex flex-col max-h-[540px]`}
+        >
+          <h3 className="font-display text-sm font-semibold text-white mb-3">
+            {t.liveBrowser.timelineTitle}
+          </h3>
+
+          {!session?.timeline || session.timeline.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center text-xs text-slate-500 py-8">
+              {t.common.noData}
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-800/70 pr-1">
+              {session.timeline.map((item) => {
+                const color =
+                  item.type === 'error'
+                    ? 'text-rose-400'
+                    : item.type === 'warning'
+                      ? 'text-amber-400'
+                      : item.type === 'success'
+                        ? 'text-emerald-400'
+                        : item.type === 'action'
+                          ? 'text-blue-400'
+                          : 'text-slate-400';
+
+                return (
+                  <div key={item.id} className="py-2.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-[11px] font-medium uppercase ${color}`}>
+                        {item.type}
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                        {new Date(item.timestamp).toLocaleTimeString()}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">{item.message}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,283 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    function isValidUserVaultProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'email', 'vaultSalt', 'vaultVerifier',
+        'sessionTimeoutMinutes', 'preferredLanguage', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'vaultSalt', 'vaultVerifier',
+        'sessionTimeoutMinutes', 'preferredLanguage', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId && data.uid == request.auth.uid && isValidId(data.uid) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+      data.vaultSalt is string && data.vaultSalt.size() >= 16 && data.vaultSalt.size() <= 128 &&
+      data.vaultVerifier is string && data.vaultVerifier.size() >= 32 && data.vaultVerifier.size() <= 256 &&
+      data.sessionTimeoutMinutes is int && data.sessionTimeoutMinutes >= 5 && data.sessionTimeoutMinutes <= 1440 &&
+      data.preferredLanguage in ['uz', 'en', 'ru'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidEmaktabAccount(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'label', 'username', 'encryptedPassword',
+        'encryptionIv', 'encryptionTag', 'rememberAccount',
+        'lastStatus', 'lastUrl', 'lastLoginAt', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'label', 'username', 'encryptedPassword',
+        'encryptionIv', 'encryptionTag', 'rememberAccount',
+        'lastStatus', 'lastUrl', 'lastLoginAt',
+        'portalLastActivityAt', 'portalLastDevice', 'portalDeviceType', 'portalLoginSource',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId) &&
+      data.label is string && data.label.size() >= 1 && data.label.size() <= 100 &&
+      data.username is string && data.username.size() >= 1 && data.username.size() <= 120 &&
+      data.encryptedPassword is string && data.encryptedPassword.size() >= 1 && data.encryptedPassword.size() <= 2048 &&
+      data.encryptionIv is string && data.encryptionIv.size() >= 8 && data.encryptionIv.size() <= 128 &&
+      data.encryptionTag is string && data.encryptionTag.size() >= 8 && data.encryptionTag.size() <= 128 &&
+      data.rememberAccount is bool &&
+      data.lastStatus in ['disconnected', 'connecting', 'requires_action', 'connected', 'paused', 'error'] &&
+      data.lastUrl is string && data.lastUrl.size() <= 512 &&
+      data.lastLoginAt is string && data.lastLoginAt.size() <= 64 &&
+      (!('portalLastActivityAt' in data) || (data.portalLastActivityAt is string && data.portalLastActivityAt.size() <= 120)) &&
+      (!('portalLastDevice' in data) || (data.portalLastDevice is string && data.portalLastDevice.size() <= 160)) &&
+      (!('portalDeviceType' in data) || (data.portalDeviceType is string && data.portalDeviceType in ['mobile', 'desktop', 'unknown', ''])) &&
+      (!('portalLoginSource' in data) || (data.portalLoginSource is string && data.portalLoginSource.size() <= 120)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidGroqSettings(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'encryptedApiKey', 'keyIv', 'keyTag',
+        'keyHint', 'selectedModel', 'lastTestStatus', 'lastTestedAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'encryptedApiKey', 'keyIv', 'keyTag',
+        'keyHint', 'selectedModel', 'lastTestStatus', 'lastTestedAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId) &&
+      data.encryptedApiKey is string && data.encryptedApiKey.size() >= 1 && data.encryptedApiKey.size() <= 2048 &&
+      data.keyIv is string && data.keyIv.size() >= 8 && data.keyIv.size() <= 128 &&
+      data.keyTag is string && data.keyTag.size() >= 8 && data.keyTag.size() <= 128 &&
+      data.keyHint is string && data.keyHint.size() <= 32 &&
+      data.selectedModel is string && data.selectedModel.size() >= 2 && data.selectedModel.size() <= 128 &&
+      data.lastTestStatus in ['untested', 'connected', 'error'] &&
+      data.lastTestedAt is string && data.lastTestedAt.size() <= 64 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSchedulerSettings(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'enabled', 'dailyTime', 'timezone',
+        'visitFeedAfterLogin', 'keepContextsOpen', 'lastRunDate', 'lastRunSummary', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'enabled', 'dailyTime', 'timezone',
+        'visitFeedAfterLogin', 'keepContextsOpen', 'lastRunDate', 'lastRunSummary', 'updatedAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId) &&
+      data.enabled is bool &&
+      data.dailyTime is string && data.dailyTime.size() >= 4 && data.dailyTime.size() <= 10 &&
+      data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 64 &&
+      data.visitFeedAfterLogin is bool &&
+      data.keepContextsOpen is bool &&
+      data.lastRunDate is string && data.lastRunDate.size() <= 16 &&
+      data.lastRunSummary is string && data.lastRunSummary.size() <= 500 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidExecutionRun(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'accountId', 'accountLabel', 'prompt',
+        'model', 'status', 'steps', 'logs', 'durationMs', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'accountId', 'accountLabel', 'prompt',
+        'model', 'status', 'steps', 'logs', 'durationMs', 'createdAt', 'updatedAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId) &&
+      data.accountId is string && isValidId(data.accountId) &&
+      data.accountLabel is string && data.accountLabel.size() >= 1 && data.accountLabel.size() <= 100 &&
+      data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 2000 &&
+      data.model is string && data.model.size() >= 2 && data.model.size() <= 128 &&
+      data.status in ['planning', 'awaiting_confirmation', 'running', 'paused', 'completed', 'failed', 'stopped'] &&
+      data.steps is list && data.steps.size() <= 50 && (data.steps.size() == 0 || data.steps[0] is map) &&
+      data.logs is list && data.logs.size() <= 200 && (data.logs.size() == 0 || data.logs[0] is map) &&
+      data.durationMs is number && data.durationMs >= 0 && data.durationMs <= 86400000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'accountId', 'accountLabel', 'category',
+        'action', 'details', 'status', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'accountId', 'accountLabel', 'category',
+        'action', 'details', 'status', 'createdAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId) &&
+      data.accountId is string && data.accountId.size() <= 128 &&
+      data.accountLabel is string && data.accountLabel.size() <= 100 &&
+      data.category in ['auth', 'vault', 'browser', 'ai', 'security'] &&
+      data.action is string && data.action.size() >= 1 && data.action.size() <= 160 &&
+      data.details is string && data.details.size() <= 1000 &&
+      data.status in ['success', 'warning', 'error', 'info'] &&
+      data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+        isVerified() &&
+        isValidUserVaultProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isVerified() &&
+        isValidUserVaultProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['sessionTimeoutMinutes', 'preferredLanguage', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['vaultSalt', 'vaultVerifier', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      match /accounts/{accountId} {
+        allow get: if isOwner(userId) && isValidId(accountId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) &&
+          isVerified() &&
+          isValidId(accountId) &&
+          isValidEmaktabAccount(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) &&
+          isVerified() &&
+          isValidId(accountId) &&
+          isValidEmaktabAccount(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'label', 'username', 'encryptedPassword', 'encryptionIv', 'encryptionTag', 'rememberAccount', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastStatus', 'lastUrl', 'lastLoginAt',
+              'portalLastActivityAt', 'portalLastDevice', 'portalDeviceType', 'portalLoginSource',
+              'updatedAt'
+            ])
+          );
+        allow delete: if isOwner(userId) && isValidId(accountId);
+      }
+
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && (settingId == 'groq' || settingId == 'scheduler');
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) &&
+          isVerified() &&
+          (
+            (settingId == 'groq' && isValidGroqSettings(incoming(), userId)) ||
+            (settingId == 'scheduler' && isValidSchedulerSettings(incoming(), userId))
+          ) &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) &&
+          isVerified() &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().updatedAt == request.time &&
+          (
+            (
+              settingId == 'groq' &&
+              isValidGroqSettings(incoming(), userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'encryptedApiKey', 'keyIv', 'keyTag', 'keyHint', 'selectedModel', 'lastTestStatus', 'lastTestedAt', 'updatedAt'
+              ])
+            ) ||
+            (
+              settingId == 'scheduler' &&
+              isValidSchedulerSettings(incoming(), userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'enabled', 'dailyTime', 'timezone', 'visitFeedAfterLogin', 'keepContextsOpen', 'lastRunDate', 'lastRunSummary', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isOwner(userId) && (settingId == 'groq' || settingId == 'scheduler');
+      }
+
+      match /executions/{runId} {
+        allow get: if isOwner(userId) && isValidId(runId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) &&
+          isVerified() &&
+          isValidId(runId) &&
+          isValidExecutionRun(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) &&
+          isVerified() &&
+          isValidId(runId) &&
+          isValidExecutionRun(incoming(), userId) &&
+          !(existing().status in ['completed', 'failed', 'stopped']) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().accountId == existing().accountId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'steps', 'logs', 'durationMs', 'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(runId);
+      }
+
+      match /activities/{activityId} {
+        allow get: if isOwner(userId) && isValidId(activityId);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) &&
+          isVerified() &&
+          isValidId(activityId) &&
+          isValidActivityLog(incoming(), userId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(activityId);
+      }
+    }
+  }
+}

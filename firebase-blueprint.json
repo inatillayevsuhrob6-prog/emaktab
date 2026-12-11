@@ -1,0 +1,382 @@
+{
+  "entities": {
+    "UserVaultProfile": {
+      "title": "UserVaultProfile",
+      "description": "Authenticated user profile storing Master Vault key-derivation salt, verifier hash, and workspace preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "vaultSalt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128
+        },
+        "vaultVerifier": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 256
+        },
+        "sessionTimeoutMinutes": {
+          "type": "number"
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["uz", "en", "ru"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "vaultSalt",
+        "vaultVerifier",
+        "sessionTimeoutMinutes",
+        "preferredLanguage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmaktabAccount": {
+      "title": "EmaktabAccount",
+      "description": "Authorized eMaktab account entry with AES-256-GCM encrypted credentials.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "encryptedPassword": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "encryptionIv": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        },
+        "encryptionTag": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        },
+        "rememberAccount": {
+          "type": "boolean"
+        },
+        "lastStatus": {
+          "type": "string",
+          "enum": ["disconnected", "connecting", "requires_action", "connected", "paused", "error"]
+        },
+        "lastUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "portalLastActivityAt": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "portalLastDevice": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "portalDeviceType": {
+          "type": "string",
+          "enum": ["mobile", "desktop", "unknown", ""]
+        },
+        "portalLoginSource": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "label",
+        "username",
+        "encryptedPassword",
+        "encryptionIv",
+        "encryptionTag",
+        "rememberAccount",
+        "lastStatus",
+        "lastUrl",
+        "lastLoginAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GroqApiSettings": {
+      "title": "GroqApiSettings",
+      "description": "User-scoped Groq API configuration with server-encrypted API key.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "encryptedApiKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "keyIv": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        },
+        "keyTag": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        },
+        "keyHint": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "selectedModel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128
+        },
+        "lastTestStatus": {
+          "type": "string",
+          "enum": ["untested", "connected", "error"]
+        },
+        "lastTestedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "encryptedApiKey",
+        "keyIv",
+        "keyTag",
+        "keyHint",
+        "selectedModel",
+        "lastTestStatus",
+        "lastTestedAt",
+        "updatedAt"
+      ]
+    },
+    "ExecutionRun": {
+      "title": "ExecutionRun",
+      "description": "Groq AI planning and Playwright execution run record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accountLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "model": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["planning", "awaiting_confirmation", "running", "paused", "completed", "failed", "stopped"]
+        },
+        "steps": {
+          "type": "array"
+        },
+        "logs": {
+          "type": "array"
+        },
+        "durationMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "accountId",
+        "accountLabel",
+        "prompt",
+        "model",
+        "status",
+        "steps",
+        "logs",
+        "durationMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit log entry for vault, browser, and AI operations.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accountId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "accountLabel": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "enum": ["auth", "vault", "browser", "ai", "security"]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["success", "warning", "error", "info"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "accountId",
+        "accountLabel",
+        "category",
+        "action",
+        "details",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AutoLoginSchedulerSettings": {
+      "title": "AutoLoginSchedulerSettings",
+      "description": "Daily scheduled eMaktab batch auto-login settings per user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "enabled": { "type": "boolean" },
+        "dailyTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "timezone": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "visitFeedAfterLogin": { "type": "boolean" },
+        "keepContextsOpen": { "type": "boolean" },
+        "lastRunDate": { "type": "string", "maxLength": 16 },
+        "lastRunSummary": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "enabled",
+        "dailyTime",
+        "timezone",
+        "visitFeedAfterLogin",
+        "keepContextsOpen",
+        "lastRunDate",
+        "lastRunSummary",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserVaultProfile" },
+      "description": "User vault metadata and workspace preferences."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/EmaktabAccount" },
+      "description": "Encrypted eMaktab account credentials and last session status."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GroqApiSettings" },
+      "description": "Encrypted Groq API configuration and daily auto-login scheduler settings per user."
+    },
+    "/users/{userId}/executions/{runId}": {
+      "schema": { "$ref": "#/entities/ExecutionRun" },
+      "description": "AI Execution Center plan and step run history."
+    },
+    "/users/{userId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Security and operational audit trail."
+    }
+  }
+}
