@@ -1,8 +1,12 @@
+import { execFile } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+
+const execFileAsync = promisify(execFile);
 
 export type SessionConnectionStatus =
   | 'disconnected'
@@ -125,7 +129,15 @@ function resolveChromiumExecutablePath(): string | undefined {
     return directSymlink;
   }
 
-  const cacheRoots = ['/ms-playwright', path.join(os.homedir(), '.cache', 'ms-playwright')];
+  const cacheRoots = [
+    path.join(process.cwd(), '.playwright-browsers'),
+    path.join(process.cwd(), 'node_modules', 'playwright-core', '.local-browsers'),
+    ...(process.env.PLAYWRIGHT_BROWSERS_PATH && process.env.PLAYWRIGHT_BROWSERS_PATH !== '0'
+      ? [process.env.PLAYWRIGHT_BROWSERS_PATH]
+      : []),
+    '/ms-playwright',
+    path.join(os.homedir(), '.cache', 'ms-playwright'),
+  ];
   for (const root of cacheRoots) {
     try {
       if (!fs.existsSync(root)) continue;
@@ -176,33 +188,53 @@ class BrowserSessionManager extends EventEmitter {
     if (this.browserLaunchPromise) {
       return this.browserLaunchPromise;
     }
-    const executablePath = resolveChromiumExecutablePath();
-    this.browserLaunchPromise = chromium
-      .launch({
+    const launchArgs = [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist',
+    ];
+
+    this.browserLaunchPromise = (async () => {
+      let executablePath = resolveChromiumExecutablePath();
+      if (!executablePath) {
+        const localBrowsersDir = path.join(process.cwd(), '.playwright-browsers');
+        try {
+          await execFileAsync(
+            process.platform === 'win32' ? 'npx.cmd' : 'npx',
+            ['playwright', 'install', 'chromium'],
+            {
+              env: {
+                ...process.env,
+                PLAYWRIGHT_BROWSERS_PATH: localBrowsersDir,
+              },
+              timeout: 180000,
+            },
+          );
+          executablePath = resolveChromiumExecutablePath();
+        } catch {
+          // Proceed and let Playwright surface the exact diagnostic if auto-install fails
+        }
+      }
+
+      const b = await chromium.launch({
         headless: true,
         ...(executablePath ? { executablePath } : {}),
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          '--disable-dev-shm-usage',
-          '--use-gl=angle',
-          '--use-angle=swiftshader',
-          '--enable-unsafe-swiftshader',
-          '--ignore-gpu-blocklist',
-        ],
-      })
-      .then((b) => {
-        this.browser = b;
-        b.on('disconnected', () => {
-          this.browser = null;
-        });
-        this.browserLaunchPromise = null;
-        return b;
-      })
-      .catch((err) => {
-        this.browserLaunchPromise = null;
-        throw err;
+        args: launchArgs,
       });
+      this.browser = b;
+      b.on('disconnected', () => {
+        this.browser = null;
+      });
+      this.browserLaunchPromise = null;
+      return b;
+    })().catch((err) => {
+      this.browserLaunchPromise = null;
+      throw err;
+    });
     return this.browserLaunchPromise;
   }
 
