@@ -377,6 +377,17 @@ export function formatFirebaseAuthError(err: unknown, lang: Language): string {
     return 'Google sign-in popup was closed. Please try again.';
   }
 
+  if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    if (lang === 'uz') {
+      return `Ushbu domen (${host || 'joriy manzil'}) Firebase Console’da ruxsat etilgan domenlarga qo‘shilmagan. Authentication → Settings → Authorized domains bo‘limiga "${host}" ni qo‘shing yoki «Login / Parol» orqali kiring.`;
+    }
+    if (lang === 'ru') {
+      return `Домен (${host || 'текущий адрес'}) не добавлен в разрешённые в Firebase Console. Добавьте "${host}" в Authentication → Settings → Authorized domains или войдите через «Логин / Пароль».`;
+    }
+    return `Domain (${host || 'current host'}) is not in Firebase Authorized domains. Add "${host}" under Authentication → Settings → Authorized domains, or use Login / Password.`;
+  }
+
   return rawMessage || 'Authentication failed.';
 }
 
