@@ -35,7 +35,7 @@ import {
   type SafeActionType,
 } from './src/server/groqService.ts';
 
-const PORT = 3000;
+const PORT = process.env.RENDER ? Number(process.env.PORT || 3000) : 3000;
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
