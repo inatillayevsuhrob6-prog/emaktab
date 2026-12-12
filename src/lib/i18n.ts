@@ -181,6 +181,18 @@ export interface Translations {
     ephemeralTitle: string;
     ephemeralDesc: string;
     startSession: string;
+    vaultBadge: string;
+    sessionOnlyBadge: string;
+    saveToVaultOnConnect: string;
+    savePasswordAction: string;
+    noAccountsForBatch: string;
+    noRememberedBatchError: string;
+    unrememberedBanner: string;
+    labelUsernameRequired: string;
+    passwordRequiredForRemembered: string;
+    bulkEnterValidLine: string;
+    batchStartedToast: string;
+    batchPartialToast: string;
   };
   scheduler: {
     title: string;
@@ -502,8 +514,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       deleteConfirmTitle: 'Hisobni o‘chirish',
       deleteConfirmDesc: 'Ushbu hisob va uning shifrlangan ma’lumotlari ombordan o‘chiriladi.',
       ephemeralTitle: 'Bir martalik sessiya paroli',
-      ephemeralDesc: 'Ushbu hisob parolni eslab qolmaslikka sozlangan. Ulanish uchun parolni kiriting.',
+      ephemeralDesc: 'Ushbu hisob paroli omborda saqlanmagan. Ulanish uchun parolni kiriting.',
       startSession: 'Sessiyani boshlash',
+      vaultBadge: 'AES-256 ombor',
+      sessionOnlyBadge: 'Parol saqlanmagan',
+      saveToVaultOnConnect: 'Parolni shifrlangan omborga ham saqlash («Barchasiga kirish» ishlashi uchun)',
+      savePasswordAction: 'Parolni saqlash',
+      noAccountsForBatch: 'Avval kamida bitta eMaktab hisobini qo‘shing.',
+      noRememberedBatchError: 'Saqlangan parolli hisob topilmadi. «Barchasiga kirish» ishlashi uchun hisoblarga parol saqlang («Parolni saqlash» yoki tahrirlash orqali).',
+      unrememberedBanner: 'Ba’zi hisoblarning paroli omborda saqlanmagan — ularga parol saqlasangiz «Barchasiga kirish» va kunlik avto-kirish avtomatik ishlaydi.',
+      labelUsernameRequired: 'Hisob nomi va login kiritilishi shart.',
+      passwordRequiredForRemembered: 'Parolni omborda eslab qolish uchun hisob parolini kiriting.',
+      bulkEnterValidLine: 'Kamida bitta to‘g‘ri qator kiriting (Ism, login, parol).',
+      batchStartedToast: '{count} ta hisob navbatga qo‘shildi.',
+      batchPartialToast: '{count} ta saqlangan hisob ulanishga qo‘shildi ({skipped} ta parolsiz hisob o‘tkazib yuborildi).',
     },
     scheduler: {
       title: 'Kunlik avtomatik kirish jadvali',
@@ -834,8 +858,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       deleteConfirmTitle: 'Delete Account',
       deleteConfirmDesc: 'This removes the account and its encrypted credentials from your vault.',
       ephemeralTitle: 'Session Password Required',
-      ephemeralDesc: 'This account is configured not to store passwords. Enter password to authenticate this session.',
+      ephemeralDesc: 'This account does not have a saved password yet. Enter its password to connect.',
       startSession: 'Connect Session',
+      vaultBadge: 'AES-256 Vault',
+      sessionOnlyBadge: 'No saved password',
+      saveToVaultOnConnect: 'Also save password in encrypted vault (enables Connect All)',
+      savePasswordAction: 'Save Password',
+      noAccountsForBatch: 'Add at least one eMaktab account first.',
+      noRememberedBatchError: 'No accounts with saved passwords found. Save a password on your accounts so Connect All can log in automatically.',
+      unrememberedBanner: 'Some accounts do not have a saved password yet. Save their passwords so Connect All and Daily Auto-Login can sign in automatically.',
+      labelUsernameRequired: 'Account label and username are required.',
+      passwordRequiredForRemembered: 'Enter the account password to remember it in the encrypted vault.',
+      bulkEnterValidLine: 'Enter at least one valid line (Label, username, password).',
+      batchStartedToast: 'Queued {count} accounts for live connection.',
+      batchPartialToast: 'Queued {count} saved accounts ({skipped} accounts without saved passwords were skipped).',
     },
     scheduler: {
       title: 'Daily Auto-Login Scheduler',
@@ -1166,8 +1202,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       deleteConfirmTitle: 'Удалить аккаунт',
       deleteConfirmDesc: 'Аккаунт и его зашифрованные учетные данные будут удалены из хранилища.',
       ephemeralTitle: 'Требуется пароль для сессии',
-      ephemeralDesc: 'Этот аккаунт не сохраняет пароль. Введите пароль для подключения текущей сессии.',
+      ephemeralDesc: 'У этого аккаунта ещё не сохранён пароль. Введите пароль для подключения.',
       startSession: 'Запустить сессию',
+      vaultBadge: 'AES-256 хранилище',
+      sessionOnlyBadge: 'Пароль не сохранён',
+      saveToVaultOnConnect: 'Также сохранить пароль в хранилище (для кнопки «Подключить все»)',
+      savePasswordAction: 'Сохранить пароль',
+      noAccountsForBatch: 'Сначала добавьте хотя бы один аккаунт eMaktab.',
+      noRememberedBatchError: 'Нет аккаунтов с сохранёнными паролями. Сохраните пароль у аккаунтов, чтобы работала кнопка «Подключить все».',
+      unrememberedBanner: 'У некоторых аккаунтов ещё не сохранён пароль — сохраните их, чтобы «Подключить все» и автовход работали автоматически.',
+      labelUsernameRequired: 'Укажите название аккаунта и логин.',
+      passwordRequiredForRemembered: 'Введите пароль аккаунта, чтобы сохранить его в хранилище.',
+      bulkEnterValidLine: 'Введите хотя бы одну корректную строку (Имя, логин, пароль).',
+      batchStartedToast: 'В очередь на вход добавлено аккаунтов: {count}.',
+      batchPartialToast: 'В очередь добавлено аккаунтов: {count} (пропущено без пароля: {skipped}).',
     },
     scheduler: {
       title: 'Ежедневное расписание автовхода',

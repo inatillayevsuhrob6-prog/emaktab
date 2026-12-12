@@ -497,7 +497,7 @@ function NexusWorkspace() {
           if (setupRes.ok && setupData.salt && setupData.verifier) {
             const autoProfile: UserVaultProfile = {
               uid,
-              email: auth.currentUser?.email || '',
+              email: auth.currentUser?.email || 'user@emaktabnexus.uz',
               vaultSalt: setupData.salt,
               vaultVerifier: setupData.verifier,
               sessionTimeoutMinutes: 30,
@@ -864,7 +864,7 @@ function NexusWorkspace() {
                           : 'error';
                     void updateDoc(doc(db, 'users', firebaseUser.uid, 'accounts', item.accountId), {
                       lastStatus: mappedStatus,
-                      lastUrl: item.currentUrl || 'https://emaktab.uz/',
+                      lastUrl: (item.currentUrl || 'https://emaktab.uz/').slice(0, 500),
                       ...(item.status === 'connected'
                         ? { lastLoginAt: item.lastLoginAt || nowIso }
                         : {}),
@@ -1098,11 +1098,11 @@ function NexusWorkspace() {
       hasBuiltInAi?: boolean;
       error?: string;
     }>(res);
-    if (!res.ok) throw new Error(data.error || 'Failed to create vault');
+    if (!res.ok) throw new Error(data.error || t.statuses.error);
 
     const newProfile: UserVaultProfile = {
       uid: firebaseUser.uid,
-      email: firebaseUser.email || '',
+      email: firebaseUser.email || 'user@emaktabnexus.uz',
       vaultSalt: data.salt,
       vaultVerifier: data.verifier,
       sessionTimeoutMinutes: 30,
@@ -1222,7 +1222,7 @@ function NexusWorkspace() {
       hasBuiltInAi?: boolean;
       error?: string;
     }>(res);
-    if (!res.ok) throw new Error(data.error || 'Failed to reset vault');
+    if (!res.ok) throw new Error(data.error || t.statuses.error);
 
     if (profile) {
       await updateDoc(doc(db, 'users', firebaseUser.uid), {
@@ -1234,7 +1234,7 @@ function NexusWorkspace() {
     } else {
       const freshProfile: UserVaultProfile = {
         uid: firebaseUser.uid,
-        email: firebaseUser.email || '',
+        email: firebaseUser.email || 'user@emaktabnexus.uz',
         vaultSalt: data.salt,
         vaultVerifier: data.verifier,
         sessionTimeoutMinutes: 30,
@@ -1275,6 +1275,7 @@ function NexusWorkspace() {
           rememberAccount: false,
         })),
       );
+      showToast('info', t.accounts.unrememberedBanner);
     }
     if (groqSettings) {
       await deleteDoc(doc(db, 'users', firebaseUser.uid, 'settings', 'groq')).catch(() => {});
@@ -1366,6 +1367,8 @@ function NexusWorkspace() {
       encryptedPassword = 'ephemeral';
       encryptionIv = 'ephemeral_iv';
       encryptionTag = 'ephemeral_tag';
+    } else if (!input.password && (!existing || existing.encryptedPassword === 'ephemeral')) {
+      throw new Error(t.accounts.passwordRequiredForRemembered);
     } else if (input.password) {
       const encRes = await authFetch('/api/vault/encrypt', {
         method: 'POST',
@@ -1377,7 +1380,7 @@ function NexusWorkspace() {
         tag: string;
         error?: string;
       }>(encRes);
-      if (!encRes.ok) throw new Error(encData.error || 'Encryption failed.');
+      if (!encRes.ok) throw new Error(encData.error || t.statuses.error);
       encryptedPassword = encData.ciphertext;
       encryptionIv = encData.iv;
       encryptionTag = encData.tag;
@@ -1449,7 +1452,7 @@ function NexusWorkspace() {
       details: `${input.username} saved (${input.rememberAccount ? 'AES-256 encrypted' : 'session-only password'}).`,
       status: 'success',
     });
-    showToast('success', `${input.label} saved.`);
+    showToast('success', `${input.label} · ${t.accounts.saveAccount}`);
   };
 
   const handleDeleteAccount = async (account: EmaktabAccount) => {
@@ -1471,25 +1474,78 @@ function NexusWorkspace() {
     });
   };
 
-  const handleConnectAccount = async (account: EmaktabAccount, ephemeralPassword?: string) => {
+  const handleConnectAccount = async (
+    account: EmaktabAccount,
+    ephemeralPassword?: string,
+    saveToVault = false,
+  ) => {
     if (!firebaseUser) return;
     setSelectedBrowserAccountId(account.id);
+
+    let activeEncrypted = account.encryptedPassword;
+    let activeIv = account.encryptionIv;
+    let activeTag = account.encryptionTag;
+    let activeRemembered = account.rememberAccount;
+
+    if (ephemeralPassword && saveToVault) {
+      try {
+        const encRes = await authFetch('/api/vault/encrypt', {
+          method: 'POST',
+          body: JSON.stringify({ plaintext: ephemeralPassword }),
+        });
+        const encData = await readJsonSafe<{
+          ciphertext?: string;
+          iv?: string;
+          tag?: string;
+        }>(encRes);
+        if (encRes.ok && encData.ciphertext && encData.iv && encData.tag) {
+          activeEncrypted = encData.ciphertext;
+          activeIv = encData.iv;
+          activeTag = encData.tag;
+          activeRemembered = true;
+          await updateDoc(doc(db, 'users', firebaseUser.uid, 'accounts', account.id), {
+            label: account.label,
+            username: account.username,
+            encryptedPassword: activeEncrypted,
+            encryptionIv: activeIv,
+            encryptionTag: activeTag,
+            rememberAccount: true,
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
+          setAccounts((prev) =>
+            prev.map((a) =>
+              a.id === account.id
+                ? {
+                    ...a,
+                    encryptedPassword: activeEncrypted,
+                    encryptionIv: activeIv,
+                    encryptionTag: activeTag,
+                    rememberAccount: true,
+                  }
+                : a,
+            ),
+          );
+        }
+      } catch {
+        // Proceed with ephemeral session even if saving to vault failed
+      }
+    }
 
     const res = await authFetch(`/api/sessions/${account.id}/connect`, {
       method: 'POST',
       body: JSON.stringify({
         accountLabel: account.label,
         username: account.username,
-        encryptedPassword: account.encryptedPassword,
-        encryptionIv: account.encryptionIv,
-        encryptionTag: account.encryptionTag,
+        encryptedPassword: activeEncrypted,
+        encryptionIv: activeIv,
+        encryptionTag: activeTag,
         ephemeralPassword,
         visitFeedAfterLogin: schedulerSettings.visitFeedAfterLogin,
       }),
     });
     const data = await readJsonSafe<{ session: SessionSnapshot; error?: string }>(res);
     if (!res.ok) {
-      showToast('error', data.error || 'Failed to connect.');
+      showToast('error', data.error || t.statuses.error);
       await recordAudit(firebaseUser.uid, {
         accountId: account.id,
         accountLabel: account.label,
@@ -1508,8 +1564,12 @@ function NexusWorkspace() {
         a.id === account.id
           ? {
               ...a,
+              encryptedPassword: activeEncrypted,
+              encryptionIv: activeIv,
+              encryptionTag: activeTag,
+              rememberAccount: activeRemembered,
               lastStatus: snap.status,
-              lastUrl: snap.currentUrl || a.lastUrl,
+              lastUrl: (snap.currentUrl || a.lastUrl).slice(0, 500),
               lastLoginAt: snap.lastLoginAt || a.lastLoginAt,
               portalLastActivityAt: snap.portalLastActivityAt || a.portalLastActivityAt || '',
               portalLastDevice: snap.portalLastDevice || a.portalLastDevice || '',
@@ -1527,7 +1587,7 @@ function NexusWorkspace() {
     try {
       await updateDoc(doc(db, 'users', firebaseUser.uid, 'accounts', account.id), {
         lastStatus: snap.status,
-        lastUrl: snap.currentUrl || 'https://emaktab.uz/',
+        lastUrl: (snap.currentUrl || 'https://emaktab.uz/').slice(0, 500),
         lastLoginAt: snap.lastLoginAt || account.lastLoginAt || '',
         ...(snap.portalLastActivityAt
           ? { portalLastActivityAt: snap.portalLastActivityAt.slice(0, 120) }
@@ -1576,7 +1636,7 @@ function NexusWorkspace() {
     try {
       await updateDoc(doc(db, 'users', firebaseUser.uid, 'accounts', account.id), {
         lastStatus: 'disconnected',
-        lastUrl: account.lastUrl || '',
+        lastUrl: (account.lastUrl || '').slice(0, 500),
         lastLoginAt: account.lastLoginAt || '',
         updatedAt: serverTimestamp(),
       });
@@ -1617,7 +1677,7 @@ function NexusWorkspace() {
         error?: string;
       }>(encRes);
       if (!encRes.ok) {
-        throw new Error(encData.error || `Encryption failed for ${item.username}`);
+        throw new Error(encData.error || `${item.username}: ${t.statuses.error}`);
       }
 
       const docRef = doc(db, 'users', firebaseUser.uid, 'accounts', accountId);
@@ -1671,7 +1731,7 @@ function NexusWorkspace() {
       details: `Encrypted and saved ${created.length} eMaktab accounts with AES-256-GCM.`,
       status: 'success',
     });
-    showToast('success', `${created.length} accounts encrypted & saved.`);
+    showToast('success', `${created.length} · ${t.accounts.saveAccount}`);
   };
 
   const handleSaveScheduler = async (next: SchedulerSettings) => {
@@ -1724,11 +1784,17 @@ function NexusWorkspace() {
 
   const handleConnectAll = async () => {
     if (!firebaseUser) return;
+    if (accounts.length === 0) {
+      showToast('info', t.accounts.noAccountsForBatch);
+      setSection('accounts');
+      return;
+    }
     const remembered = accounts.filter(
-      (a) => a.rememberAccount && a.encryptedPassword !== 'ephemeral',
+      (a) => a.rememberAccount && a.encryptedPassword && a.encryptedPassword !== 'ephemeral',
     );
     if (remembered.length === 0) {
-      showToast('info', 'No remembered accounts available for batch connection.');
+      showToast('info', t.accounts.noRememberedBatchError);
+      setSection('accounts');
       return;
     }
 
@@ -1749,13 +1815,34 @@ function NexusWorkspace() {
           keepContextsOpen: schedulerSettings.keepContextsOpen,
         }),
       });
-      const data = await readJsonSafe<{ job?: BatchLoginJob; error?: string }>(res);
+      const data = await readJsonSafe<{ job?: BatchLoginJob; error?: string; errorCode?: string }>(
+        res,
+      );
       if (!res.ok) {
-        showToast('error', data.error || 'Batch connect failed.');
+        if (data.errorCode === 'NO_REMEMBERED_ACCOUNTS') {
+          showToast('info', t.accounts.noRememberedBatchError);
+          setSection('accounts');
+        } else {
+          showToast('error', data.error || t.statuses.error);
+        }
         return;
       }
       if (data.job) {
         setBatchJob(data.job as BatchLoginJob);
+      }
+      const skipped = accounts.length - remembered.length;
+      if (skipped > 0) {
+        showToast(
+          'info',
+          t.accounts.batchPartialToast
+            .replace('{count}', String(remembered.length))
+            .replace('{skipped}', String(skipped)),
+        );
+      } else {
+        showToast(
+          'success',
+          t.accounts.batchStartedToast.replace('{count}', String(remembered.length)),
+        );
       }
       setSection('live_browser');
       await recordAudit(firebaseUser.uid, {
@@ -1821,7 +1908,7 @@ function NexusWorkspace() {
       data = await readJsonSafe<{ run: ExecutionRunState; error?: string }>(res);
     }
 
-    if (!res.ok) throw new Error(data.error || 'Failed to generate AI plan.');
+    if (!res.ok) throw new Error(data.error || t.statuses.error);
 
     const run = data.run as ExecutionRunState;
     setRuns((prev) => [run, ...prev.filter((r) => r.id !== run.id)]);
@@ -1839,6 +1926,20 @@ function NexusWorkspace() {
 
   const handleConfirmRun = async (run: ExecutionRunState) => {
     const account = accounts.find((a) => a.id === run.accountId);
+    const activeSession = sessions[run.accountId];
+    const needsSavedPwd =
+      account &&
+      (!account.rememberAccount || account.encryptedPassword === 'ephemeral') &&
+      activeSession?.status !== 'connected' &&
+      run.steps.some(
+        (s) => s.action === 'connect_account' || s.action === 'login_and_browse_grades',
+      );
+    if (needsSavedPwd) {
+      showToast('info', t.accounts.noRememberedBatchError);
+      setSection('accounts');
+      throw new Error(t.accounts.noRememberedBatchError);
+    }
+
     const res = await authFetch(`/api/ai/runs/${run.id}/confirm`, {
       method: 'POST',
       body: JSON.stringify(
@@ -1853,8 +1954,9 @@ function NexusWorkspace() {
     });
     const data = await readJsonSafe<{ run?: ExecutionRunState; error?: string }>(res);
     if (!res.ok) {
-      showToast('error', data.error || 'Failed to execute AI run.');
-      return;
+      const msg = data.error || t.statuses.error;
+      showToast('error', msg);
+      throw new Error(msg);
     }
     if (data.run) {
       const updated = data.run;
@@ -1879,7 +1981,7 @@ function NexusWorkspace() {
       selectedModel: string;
       error?: string;
     }>(res);
-    if (!res.ok) throw new Error(data.error || 'Failed to save Groq API key.');
+    if (!res.ok) throw new Error(data.error || t.apiSettings.statusError);
 
     const updated: GroqSettings = {
       ownerId: firebaseUser.uid,
@@ -1961,7 +2063,7 @@ function NexusWorkspace() {
       details: `Auto-expiration set to ${minutes} minutes.`,
       status: 'info',
     });
-    showToast('success', `Timeout updated to ${minutes}m.`);
+    showToast('success', `${minutes} ${t.securitySettings.minutesUnit}`);
   };
 
   const handleChangePassphrase = async (currentPassphrase: string, newPassphrase: string) => {
@@ -2006,7 +2108,7 @@ function NexusWorkspace() {
       } | null;
       error?: string;
     }>(res);
-    if (!res.ok) throw new Error(data.error || 'Failed to rotate vault passphrase.');
+    if (!res.ok) throw new Error(data.error || t.auth.wrongPassphrase);
 
     await updateDoc(doc(db, 'users', firebaseUser.uid), {
       vaultSalt: data.salt,
@@ -2078,6 +2180,142 @@ function NexusWorkspace() {
       ),
     );
     setActivities([]);
+  };
+
+  const handleSessionNotFound = async (id: string) => {
+    const acc = accounts.find((a) => a.id === id);
+    if (acc && acc.rememberAccount && acc.encryptedPassword !== 'ephemeral') {
+      await handleConnectAccount(acc);
+      return;
+    }
+    setSessions((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    showToast('info', t.liveBrowser.noActiveDesc);
+  };
+
+  const handleReloadSession = async (id: string) => {
+    const res = await authFetch(`/api/sessions/${id}/reload`, { method: 'POST' });
+    if (res.status === 404) {
+      await handleSessionNotFound(id);
+    }
+  };
+
+  const handleBrowseGrades = async (id: string) => {
+    const res = await authFetch(`/api/sessions/${id}/browse-grades`, {
+      method: 'POST',
+    });
+    if (res.status === 404) {
+      await handleSessionNotFound(id);
+      return;
+    }
+    const payload = await readJsonSafe<{ session?: SessionSnapshot; error?: string }>(res);
+    if (!res.ok) {
+      showToast('error', payload.error || t.statuses.error);
+      return;
+    }
+    if (payload.session) {
+      setSessions((prev) => ({ ...prev, [id]: payload.session! }));
+    }
+  };
+
+  const handleInspectLogin = async (id: string) => {
+    const res = await authFetch(`/api/sessions/${id}/inspect-login`, {
+      method: 'POST',
+    });
+    if (res.status === 404) {
+      await handleSessionNotFound(id);
+      return;
+    }
+    const payload = await readJsonSafe<{ session?: SessionSnapshot; error?: string }>(res);
+    if (!res.ok) {
+      showToast('error', payload.error || t.statuses.error);
+      return;
+    }
+    if (payload.session) {
+      const snap = payload.session;
+      setSessions((prev) => ({ ...prev, [id]: snap }));
+      if (firebaseUser) {
+        setAccounts((prev) =>
+          prev.map((a) =>
+            a.id === id
+              ? {
+                  ...a,
+                  portalLastActivityAt: snap.portalLastActivityAt || a.portalLastActivityAt || '',
+                  portalLastDevice: snap.portalLastDevice || a.portalLastDevice || '',
+                  portalDeviceType:
+                    snap.portalDeviceType && snap.portalDeviceType !== 'unknown'
+                      ? snap.portalDeviceType
+                      : a.portalDeviceType || '',
+                  portalLoginSource: snap.portalLoginSource || a.portalLoginSource || '',
+                }
+              : a,
+          ),
+        );
+        void updateDoc(doc(db, 'users', firebaseUser.uid, 'accounts', id), {
+          lastStatus: snap.status,
+          lastUrl: (snap.currentUrl || 'https://emaktab.uz/').slice(0, 500),
+          lastLoginAt: snap.lastLoginAt || '',
+          ...(snap.portalLastActivityAt
+            ? { portalLastActivityAt: snap.portalLastActivityAt.slice(0, 120) }
+            : {}),
+          ...(snap.portalLastDevice
+            ? { portalLastDevice: snap.portalLastDevice.slice(0, 160) }
+            : {}),
+          ...(snap.portalDeviceType ? { portalDeviceType: snap.portalDeviceType } : {}),
+          ...(snap.portalLoginSource
+            ? { portalLoginSource: snap.portalLoginSource.slice(0, 120) }
+            : {}),
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+    }
+  };
+
+  const handleSolveCaptcha = async (id: string) => {
+    const res = await authFetch(`/api/sessions/${id}/solve-captcha`, {
+      method: 'POST',
+    });
+    if (res.status === 404) {
+      await handleSessionNotFound(id);
+      return;
+    }
+    const payload = await readJsonSafe<{ session?: SessionSnapshot; error?: string }>(res);
+    if (!res.ok) {
+      showToast('error', payload.error || t.statuses.error);
+      return;
+    }
+    if (payload.session) {
+      setSessions((prev) => ({ ...prev, [id]: payload.session! }));
+    }
+  };
+
+  const handleInteractSession = async (
+    id: string,
+    payload: {
+      type: 'click' | 'type' | 'key' | 'navigate';
+      x?: number;
+      y?: number;
+      text?: string;
+      submitEnter?: boolean;
+      key?: string;
+      url?: string;
+    },
+  ) => {
+    const res = await authFetch(`/api/sessions/${id}/interact`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 404) {
+      await handleSessionNotFound(id);
+      return;
+    }
+    if (!res.ok) {
+      const err = await readJsonSafe<{ error?: string }>(res);
+      showToast('error', err.error || t.statuses.error);
+    }
   };
 
   // ============================================================================
@@ -2351,169 +2589,11 @@ function NexusWorkspace() {
                 const acc = accounts.find((a) => a.id === id);
                 if (acc) await handleDisconnectAccount(acc);
               }}
-              onReloadSession={async (id) => {
-                const res = await authFetch(`/api/sessions/${id}/reload`, { method: 'POST' });
-                if (res.status === 404) {
-                  const acc = accounts.find((a) => a.id === id);
-                  if (acc && acc.rememberAccount && acc.encryptedPassword !== 'ephemeral') {
-                    await handleConnectAccount(acc);
-                    return;
-                  }
-                  setSessions((prev) => {
-                    const next = { ...prev };
-                    delete next[id];
-                    return next;
-                  });
-                }
-              }}
-              onBrowseGrades={async (id) => {
-                const res = await authFetch(`/api/sessions/${id}/browse-grades`, {
-                  method: 'POST',
-                });
-                if (res.status === 404) {
-                  const acc = accounts.find((a) => a.id === id);
-                  if (acc && acc.rememberAccount && acc.encryptedPassword !== 'ephemeral') {
-                    await handleConnectAccount(acc);
-                    return;
-                  }
-                  setSessions((prev) => {
-                    const next = { ...prev };
-                    delete next[id];
-                    return next;
-                  });
-                  showToast('info', t.liveBrowser.noActiveDesc);
-                  return;
-                }
-                const payload = await readJsonSafe<{ session?: SessionSnapshot; error?: string }>(
-                  res,
-                );
-                if (!res.ok) {
-                  showToast('error', payload.error || 'Failed to browse student grades.');
-                  return;
-                }
-                if (payload.session) {
-                  setSessions((prev) => ({ ...prev, [id]: payload.session! }));
-                }
-              }}
-              onInspectLogin={async (id) => {
-                const res = await authFetch(`/api/sessions/${id}/inspect-login`, {
-                  method: 'POST',
-                });
-                if (res.status === 404) {
-                  const acc = accounts.find((a) => a.id === id);
-                  if (acc && acc.rememberAccount && acc.encryptedPassword !== 'ephemeral') {
-                    await handleConnectAccount(acc);
-                    return;
-                  }
-                  setSessions((prev) => {
-                    const next = { ...prev };
-                    delete next[id];
-                    return next;
-                  });
-                  showToast('info', t.liveBrowser.noActiveDesc);
-                  return;
-                }
-                const payload = await readJsonSafe<{ session?: SessionSnapshot; error?: string }>(
-                  res,
-                );
-                if (!res.ok) {
-                  showToast('error', payload.error || 'Failed to inspect portal login activity.');
-                  return;
-                }
-                if (payload.session) {
-                  const snap = payload.session;
-                  setSessions((prev) => ({ ...prev, [id]: snap }));
-                  if (firebaseUser) {
-                    setAccounts((prev) =>
-                      prev.map((a) =>
-                        a.id === id
-                          ? {
-                              ...a,
-                              portalLastActivityAt:
-                                snap.portalLastActivityAt || a.portalLastActivityAt || '',
-                              portalLastDevice: snap.portalLastDevice || a.portalLastDevice || '',
-                              portalDeviceType:
-                                snap.portalDeviceType && snap.portalDeviceType !== 'unknown'
-                                  ? snap.portalDeviceType
-                                  : a.portalDeviceType || '',
-                              portalLoginSource:
-                                snap.portalLoginSource || a.portalLoginSource || '',
-                            }
-                          : a,
-                      ),
-                    );
-                    void updateDoc(doc(db, 'users', firebaseUser.uid, 'accounts', id), {
-                      lastStatus: snap.status,
-                      lastUrl: snap.currentUrl || 'https://emaktab.uz/',
-                      lastLoginAt: snap.lastLoginAt || '',
-                      ...(snap.portalLastActivityAt
-                        ? { portalLastActivityAt: snap.portalLastActivityAt.slice(0, 120) }
-                        : {}),
-                      ...(snap.portalLastDevice
-                        ? { portalLastDevice: snap.portalLastDevice.slice(0, 160) }
-                        : {}),
-                      ...(snap.portalDeviceType ? { portalDeviceType: snap.portalDeviceType } : {}),
-                      ...(snap.portalLoginSource
-                        ? { portalLoginSource: snap.portalLoginSource.slice(0, 120) }
-                        : {}),
-                      updatedAt: serverTimestamp(),
-                    }).catch(() => {});
-                  }
-                }
-              }}
-              onSolveCaptcha={async (id) => {
-                const res = await authFetch(`/api/sessions/${id}/solve-captcha`, {
-                  method: 'POST',
-                });
-                if (res.status === 404) {
-                  const acc = accounts.find((a) => a.id === id);
-                  if (acc && acc.rememberAccount && acc.encryptedPassword !== 'ephemeral') {
-                    await handleConnectAccount(acc);
-                    return;
-                  }
-                  setSessions((prev) => {
-                    const next = { ...prev };
-                    delete next[id];
-                    return next;
-                  });
-                  showToast('info', t.liveBrowser.noActiveDesc);
-                  return;
-                }
-                const payload = await readJsonSafe<{ session?: SessionSnapshot; error?: string }>(
-                  res,
-                );
-                if (!res.ok) {
-                  showToast('error', payload.error || 'AI verification check failed.');
-                  return;
-                }
-                if (payload.session) {
-                  setSessions((prev) => ({ ...prev, [id]: payload.session! }));
-                }
-              }}
-              onInteract={async (id, payload) => {
-                const res = await authFetch(`/api/sessions/${id}/interact`, {
-                  method: 'POST',
-                  body: JSON.stringify(payload),
-                });
-                if (res.status === 404) {
-                  const acc = accounts.find((a) => a.id === id);
-                  if (acc && acc.rememberAccount && acc.encryptedPassword !== 'ephemeral') {
-                    await handleConnectAccount(acc);
-                    return;
-                  }
-                  setSessions((prev) => {
-                    const next = { ...prev };
-                    delete next[id];
-                    return next;
-                  });
-                  showToast('info', t.liveBrowser.noActiveDesc);
-                  return;
-                }
-                if (!res.ok) {
-                  const err = await readJsonSafe<{ error?: string }>(res);
-                  showToast('error', err.error || 'Interaction failed');
-                }
-              }}
+              onReloadSession={handleReloadSession}
+              onBrowseGrades={handleBrowseGrades}
+              onInspectLogin={handleInspectLogin}
+              onSolveCaptcha={handleSolveCaptcha}
+              onInteract={handleInteractSession}
             />
           )}
 
@@ -2634,33 +2714,11 @@ function NexusWorkspace() {
                   const acc = accounts.find((a) => a.id === id);
                   if (acc) await handleDisconnectAccount(acc);
                 }}
-                onReloadSession={async (id) => {
-                  await authFetch(`/api/sessions/${id}/reload`, { method: 'POST' });
-                }}
-                onInspectLogin={async (id) => {
-                  const res = await authFetch(`/api/sessions/${id}/inspect-login`, {
-                    method: 'POST',
-                  });
-                  const payload = await readJsonSafe<{ session?: SessionSnapshot }>(res);
-                  if (res.ok && payload.session) {
-                    setSessions((prev) => ({ ...prev, [id]: payload.session! }));
-                  }
-                }}
-                onSolveCaptcha={async (id) => {
-                  const res = await authFetch(`/api/sessions/${id}/solve-captcha`, {
-                    method: 'POST',
-                  });
-                  const payload = await readJsonSafe<{ session?: SessionSnapshot }>(res);
-                  if (res.ok && payload.session) {
-                    setSessions((prev) => ({ ...prev, [id]: payload.session! }));
-                  }
-                }}
-                onInteract={async (id, payload) => {
-                  await authFetch(`/api/sessions/${id}/interact`, {
-                    method: 'POST',
-                    body: JSON.stringify(payload),
-                  });
-                }}
+                onReloadSession={handleReloadSession}
+                onBrowseGrades={handleBrowseGrades}
+                onInspectLogin={handleInspectLogin}
+                onSolveCaptcha={handleSolveCaptcha}
+                onInteract={handleInteractSession}
                 compact
               />
               <ExecutionCenterWindow

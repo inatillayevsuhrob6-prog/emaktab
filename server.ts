@@ -267,14 +267,21 @@ function startBatchLoginJob(params: {
       sendSseEvent(params.uid, 'batch:update', job);
 
       try {
-        let plain = decryptWithKey(
-          {
-            ciphertext: acc.encryptedPassword,
-            iv: acc.encryptionIv,
-            tag: acc.encryptionTag,
-          },
-          activeVault.key,
-        );
+        let plain: string;
+        try {
+          plain = decryptWithKey(
+            {
+              ciphertext: acc.encryptedPassword,
+              iv: acc.encryptionIv,
+              tag: acc.encryptionTag,
+            },
+            activeVault.key,
+          );
+        } catch {
+          throw new Error(
+            'Saved password could not be decrypted with the current vault key — please re-save this account password.',
+          );
+        }
 
         let snap = await browserManager.connectAccount({
           uid: params.uid,
@@ -1208,7 +1215,10 @@ app.post('/api/sessions/connect-all', requireFirebaseAuth, (req: AuthenticatedRe
   };
 
   if (!Array.isArray(accounts) || accounts.length === 0) {
-    res.status(400).json({ error: 'No remembered accounts available to connect.' });
+    res.status(400).json({
+      errorCode: 'NO_REMEMBERED_ACCOUNTS',
+      error: 'No remembered accounts available to connect.',
+    });
     return;
   }
 
@@ -1221,7 +1231,10 @@ app.post('/api/sessions/connect-all', requireFirebaseAuth, (req: AuthenticatedRe
   });
 
   if (!job) {
-    res.status(400).json({ error: 'No remembered accounts with saved passwords found.' });
+    res.status(400).json({
+      errorCode: 'NO_REMEMBERED_ACCOUNTS',
+      error: 'No remembered accounts with saved passwords found.',
+    });
     return;
   }
 

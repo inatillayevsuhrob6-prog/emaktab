@@ -66,7 +66,7 @@ export function AiAssistantView({
   const [error, setError] = useState<string | null>(null);
 
   const aiReady = hasBuiltInAi || hasGroqKey;
-  const activeEngineLabel = hasGroqKey ? `Groq · ${selectedModel}` : 'Built-in AI · gemini-4-hydrogen';
+  const activeEngineLabel = hasGroqKey ? `Groq · ${selectedModel}` : 'Built-in AI';
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId) || accounts[0] || null;
   const session = selectedAccount ? sessions[selectedAccount.id] : undefined;
 
@@ -79,7 +79,7 @@ export function AiAssistantView({
       await onPlanCommand(selectedAccount.id, prompt.trim());
       setPrompt('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'AI planning failed.');
+      setError(err instanceof Error ? err.message : t.statuses.error);
     } finally {
       setPlanning(false);
     }
@@ -94,7 +94,7 @@ export function AiAssistantView({
       await onPlanCommand(selectedAccount.id, cmd);
       setPrompt('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'AI planning failed.');
+      setError(err instanceof Error ? err.message : t.statuses.error);
     } finally {
       setPlanning(false);
     }
@@ -378,9 +378,7 @@ export function AiAssistantView({
                           try {
                             await onConfirmRun(latestRun);
                           } catch (err) {
-                            setError(
-                              err instanceof Error ? err.message : 'Failed to execute AI run.',
-                            );
+                            setError(err instanceof Error ? err.message : t.statuses.error);
                           } finally {
                             setConfirming(false);
                           }
@@ -526,6 +524,8 @@ export function ExecutionCenterWindow({
   onStopRun,
   compact = false,
 }: ExecutionCenterWindowProps) {
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const activeRun = runs.find((r) => r.id === selectedRunId) || runs[0] || null;
   const sessionStatus = activeRun
     ? sessions[activeRun.accountId]?.status || 'disconnected'
@@ -659,29 +659,48 @@ export function ExecutionCenterWindow({
 
           {/* Confirmation Banner */}
           {activeRun.status === 'awaiting_confirmation' && (
-            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="text-sm font-semibold text-amber-300">
-                  {t.ai.confirmationTitle}
+            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="text-sm font-semibold text-amber-300">
+                    {t.ai.confirmationTitle}
+                  </div>
+                  <p className="text-xs text-amber-200/90">{t.ai.confirmationDesc}</p>
                 </div>
-                <p className="text-xs text-amber-200/90">{t.ai.confirmationDesc}</p>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={confirming}
+                    onClick={async () => {
+                      setConfirmError(null);
+                      setConfirming(true);
+                      try {
+                        await onConfirmRun(activeRun);
+                      } catch (err) {
+                        setConfirmError(err instanceof Error ? err.message : t.statuses.error);
+                      } finally {
+                        setConfirming(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-xs font-medium text-white cursor-pointer"
+                  >
+                    {confirming && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{t.ai.approveExecute}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onStopRun(activeRun.id)}
+                    className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 cursor-pointer"
+                  >
+                    {t.ai.rejectCancel}
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => void onConfirmRun(activeRun)}
-                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white cursor-pointer"
-                >
-                  {t.ai.approveExecute}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void onStopRun(activeRun.id)}
-                  className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 cursor-pointer"
-                >
-                  {t.ai.rejectCancel}
-                </button>
-              </div>
+              {confirmError && (
+                <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                  {confirmError}
+                </div>
+              )}
             </div>
           )}
 

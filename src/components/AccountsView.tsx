@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   CalendarClock,
   CheckCircle2,
   Edit2,
@@ -7,6 +8,7 @@ import {
   EyeOff,
   FileSpreadsheet,
   Globe,
+  KeyRound,
   Loader2,
   Monitor,
   Play,
@@ -48,11 +50,21 @@ interface AccountsViewProps {
   ) => Promise<void>;
   onSaveScheduler: (next: SchedulerSettings) => Promise<void>;
   onDeleteAccount: (account: EmaktabAccount) => Promise<void>;
-  onConnectAccount: (account: EmaktabAccount, ephemeralPassword?: string) => Promise<void>;
+  onConnectAccount: (
+    account: EmaktabAccount,
+    ephemeralPassword?: string,
+    saveToVault?: boolean,
+  ) => Promise<void>;
   onDisconnectAccount: (account: EmaktabAccount) => Promise<void>;
   onConnectAll: () => Promise<void>;
   onOpenLiveBrowser: (accountId: string) => void;
   connectingAll: boolean;
+}
+
+function hasSavedPassword(acc: EmaktabAccount): boolean {
+  return Boolean(
+    acc.rememberAccount && acc.encryptedPassword && acc.encryptedPassword !== 'ephemeral',
+  );
 }
 
 function parseBulkLines(raw: string): Array<{ label: string; username: string; password: string }> {
@@ -142,6 +154,7 @@ export function AccountsView({
   const [ephemeralTarget, setEphemeralTarget] = useState<EmaktabAccount | null>(null);
   const [ephemeralPassword, setEphemeralPassword] = useState('');
   const [ephemeralShow, setEphemeralShow] = useState(false);
+  const [ephemeralSaveToVault, setEphemeralSaveToVault] = useState(true);
   const [busyAccountId, setBusyAccountId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -149,6 +162,10 @@ export function AccountsView({
   }, [schedulerSettings]);
 
   const parsedBulk = useMemo(() => parseBulkLines(bulkText), [bulkText]);
+  const unrememberedAccounts = useMemo(
+    () => accounts.filter((acc) => !hasSavedPassword(acc)),
+    [accounts],
+  );
 
   const filtered = accounts.filter((acc) => {
     const q = search.trim().toLowerCase();
@@ -184,11 +201,11 @@ export function AccountsView({
     e.preventDefault();
     setFormError(null);
     if (!label.trim() || !username.trim()) {
-      setFormError('Label and username are required.');
+      setFormError(t.accounts.labelUsernameRequired);
       return;
     }
-    if (!editing && rememberAccount && !password) {
-      setFormError('Password is required when saving a new remembered account.');
+    if (rememberAccount && !password && (!editing || !hasSavedPassword(editing))) {
+      setFormError(t.accounts.passwordRequiredForRemembered);
       return;
     }
     setSaving(true);
@@ -202,7 +219,7 @@ export function AccountsView({
       });
       setModalOpen(false);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Failed to save account.');
+      setFormError(err instanceof Error ? err.message : t.statuses.error);
     } finally {
       setSaving(false);
     }
@@ -212,7 +229,7 @@ export function AccountsView({
     e.preventDefault();
     setBulkError(null);
     if (parsedBulk.length === 0) {
-      setBulkError('Enter at least one valid line (Label, username, password).');
+      setBulkError(t.accounts.bulkEnterValidLine);
       return;
     }
     setBulkSaving(true);
@@ -226,7 +243,7 @@ export function AccountsView({
       setBulkText('');
       setBulkOpen(false);
     } catch (err) {
-      setBulkError(err instanceof Error ? err.message : 'Failed to bulk-import accounts.');
+      setBulkError(err instanceof Error ? err.message : t.statuses.error);
     } finally {
       setBulkSaving(false);
     }
@@ -242,11 +259,16 @@ export function AccountsView({
     }
   };
 
+  const openPasswordPrompt = (acc: EmaktabAccount) => {
+    setEphemeralTarget(acc);
+    setEphemeralPassword('');
+    setEphemeralShow(false);
+    setEphemeralSaveToVault(true);
+  };
+
   const handleConnectClick = async (acc: EmaktabAccount) => {
-    if (!acc.rememberAccount || acc.encryptedPassword === 'ephemeral') {
-      setEphemeralTarget(acc);
-      setEphemeralPassword('');
-      setEphemeralShow(false);
+    if (!hasSavedPassword(acc)) {
+      openPasswordPrompt(acc);
       return;
     }
     setBusyAccountId(acc.id);
@@ -262,11 +284,12 @@ export function AccountsView({
     if (!ephemeralTarget || !ephemeralPassword) return;
     const target = ephemeralTarget;
     const pwd = ephemeralPassword;
+    const saveChoice = ephemeralSaveToVault;
     setEphemeralTarget(null);
     setEphemeralPassword('');
     setBusyAccountId(target.id);
     try {
-      await onConnectAccount(target, pwd);
+      await onConnectAccount(target, pwd, saveChoice);
     } finally {
       setBusyAccountId(null);
     }
@@ -459,6 +482,25 @@ export function AccountsView({
         </div>
       </form>
 
+      {unrememberedAccounts.length > 0 && (
+        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 text-xs text-amber-200">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <span className="leading-relaxed">
+              {t.accounts.unrememberedBanner} ({unrememberedAccounts.length})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => openPasswordPrompt(unrememberedAccounts[0])}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>{t.accounts.savePasswordAction}</span>
+          </button>
+        </div>
+      )}
+
       {/* Search & Count */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full max-w-sm">
@@ -533,7 +575,15 @@ export function AccountsView({
                     <td className="py-3.5 px-4">
                       <div className="font-medium text-white">{acc.label}</div>
                       <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
-                        <span>{acc.rememberAccount ? 'AES-256 Vault' : 'Session Prompt'}</span>
+                        <span
+                          className={
+                            hasSavedPassword(acc) ? 'text-emerald-400/90' : 'text-amber-400/90'
+                          }
+                        >
+                          {hasSavedPassword(acc)
+                            ? t.accounts.vaultBadge
+                            : t.accounts.sessionOnlyBadge}
+                        </span>
                         {(live?.currentUrl || acc.lastUrl) && (
                           <>
                             <span aria-hidden="true">·</span>
@@ -622,19 +672,31 @@ export function AccountsView({
                             </button>
                           </>
                         ) : (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleConnectClick(acc)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            {isBusy ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <Play className="w-3.5 h-3.5" />
+                          <>
+                            {!hasSavedPassword(acc) && (
+                              <button
+                                type="button"
+                                onClick={() => openPasswordPrompt(acc)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
+                                <span>{t.accounts.savePasswordAction}</span>
+                              </button>
                             )}
-                            <span>{t.common.connect}</span>
-                          </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleConnectClick(acc)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              {isBusy ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Play className="w-3.5 h-3.5" />
+                              )}
+                              <span>{t.common.connect}</span>
+                            </button>
+                          </>
                         )}
                         <button
                           type="button"
@@ -921,6 +983,17 @@ export function AccountsView({
                   {ephemeralShow ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#060913] border border-slate-800/80 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={ephemeralSaveToVault}
+                  onChange={(e) => setEphemeralSaveToVault(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-600 bg-slate-900 text-blue-600 focus:ring-blue-500"
+                />
+                <span className="text-xs text-slate-200 leading-relaxed">
+                  {t.accounts.saveToVaultOnConnect}
+                </span>
+              </label>
               <div className="flex items-center justify-end gap-2.5">
                 <button
                   type="button"

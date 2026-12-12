@@ -623,7 +623,7 @@ class BrowserSessionManager extends EventEmitter {
   public async solveActiveCaptcha(uid: string, accountId: string): Promise<SessionSnapshot | null> {
     const session = this.sessions.get(this.sessionKey(uid, accountId));
     if (!session || session.page.isClosed()) return null;
-    const solved = await this.trySolveCaptchaWithAi(session);
+    const solved = await this.trySolveCaptchaWithAi(session, session.username);
     if (solved && session.status === 'connected') {
       await this.inspectPortalLoginActivity(session);
       await this.browseGradesSequence(session);

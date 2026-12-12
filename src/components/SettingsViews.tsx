@@ -66,7 +66,7 @@ export function ApiSettingsView({
     } catch (err) {
       setFeedback({
         ok: false,
-        message: err instanceof Error ? err.message : 'Failed to save API settings.',
+        message: err instanceof Error ? err.message : t.apiSettings.statusError,
       });
     } finally {
       setSaving(false);
@@ -282,7 +282,7 @@ export function SecuritySettingsView({
       setCurrentPass('');
       setNewPass('');
       setConfirmPass('');
-      setFeedback({ ok: true, message: 'Master Vault Passphrase rotated and secrets re-encrypted.' });
+      setFeedback({ ok: true, message: `${t.securitySettings.updatePassphraseBtn} · ✓` });
     } catch (err) {
       setFeedback({
         ok: false,

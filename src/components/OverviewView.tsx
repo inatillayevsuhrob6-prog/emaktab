@@ -250,7 +250,11 @@ export function OverviewView({
             </>
           ) : (
             <div className="flex items-center justify-between gap-3 text-xs text-slate-400">
-              <span>{t.accounts.emptyDesc}</span>
+              <span>
+                {accounts.length > 0
+                  ? `${accounts.length} · ${t.accounts.connectAll}`
+                  : t.accounts.emptyDesc}
+              </span>
               <button
                 type="button"
                 onClick={() => onNavigate('live_browser')}
