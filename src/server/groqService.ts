@@ -103,9 +103,10 @@ export async function readVerificationCodeWithGemini(
     return { code: '', confidence: 'none', error: 'Empty verification image.' };
   }
 
-  for (const modelName of [BUILT_IN_GEMINI_MODEL, BUILT_IN_GEMINI_FALLBACK_MODEL]) {
+  const fastModels = [BUILT_IN_GEMINI_FALLBACK_MODEL, BUILT_IN_GEMINI_MODEL];
+  for (const modelName of fastModels) {
     try {
-      const response = await ai.models.generateContent({
+      const apiPromise = ai.models.generateContent({
         model: modelName,
         contents: {
           parts: [
@@ -116,12 +117,14 @@ export async function readVerificationCodeWithGemini(
               },
             },
             {
-              text: 'Read the verification / CAPTCHA code shown in this eMaktab login image. Focus strictly on the main distorted letters/digits of the security code, ignore background noise lines/dots, and return ONLY the exact characters with no spaces.',
+              text: 'Read the verification/CAPTCHA characters shown in this eMaktab login image. Ignore noise dots/lines and return ONLY the exact characters with no spaces.',
             },
           ],
         },
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          temperature: 0,
+          maxOutputTokens: 48,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -139,6 +142,13 @@ export async function readVerificationCodeWithGemini(
           },
         },
       });
+
+      const response = await Promise.race([
+        apiPromise,
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('CAPTCHA reader timeout')), 8500),
+        ),
+      ]);
 
       const raw = (response.text || '').trim();
       if (!raw) continue;

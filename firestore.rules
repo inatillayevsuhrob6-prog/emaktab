@@ -120,6 +120,23 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidAutomationSettings(data, userId) {
+      return data.keys().hasAll([
+        'ownerId', 'autoSolveCaptcha', 'captchaMaxAttempts',
+        'autoRefreshCaptchaOnRetry', 'autoBrowseGradesAfterLogin', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId', 'autoSolveCaptcha', 'captchaMaxAttempts',
+        'autoRefreshCaptchaOnRetry', 'autoBrowseGradesAfterLogin', 'updatedAt'
+      ]) &&
+      data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId) &&
+      data.autoSolveCaptcha is bool &&
+      data.captchaMaxAttempts is int && data.captchaMaxAttempts >= 1 && data.captchaMaxAttempts <= 5 &&
+      data.autoRefreshCaptchaOnRetry is bool &&
+      data.autoBrowseGradesAfterLogin is bool &&
+      data.updatedAt is timestamp;
+    }
+
     function isValidExecutionRun(data, userId) {
       return data.keys().hasAll([
         'ownerId', 'accountId', 'accountLabel', 'prompt',
@@ -211,13 +228,14 @@ service cloud.firestore {
       }
 
       match /settings/{settingId} {
-        allow get: if isOwner(userId) && (settingId == 'groq' || settingId == 'scheduler');
+        allow get: if isOwner(userId) && (settingId == 'groq' || settingId == 'scheduler' || settingId == 'automation');
         allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isOwner(userId) &&
           isNonAnonymous() &&
           (
             (settingId == 'groq' && isValidGroqSettings(incoming(), userId)) ||
-            (settingId == 'scheduler' && isValidSchedulerSettings(incoming(), userId))
+            (settingId == 'scheduler' && isValidSchedulerSettings(incoming(), userId)) ||
+            (settingId == 'automation' && isValidAutomationSettings(incoming(), userId))
           ) &&
           incoming().updatedAt == request.time;
         allow update: if isOwner(userId) &&
@@ -238,9 +256,16 @@ service cloud.firestore {
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'enabled', 'dailyTime', 'timezone', 'visitFeedAfterLogin', 'keepContextsOpen', 'lastRunDate', 'lastRunSummary', 'updatedAt'
               ])
+            ) ||
+            (
+              settingId == 'automation' &&
+              isValidAutomationSettings(incoming(), userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'autoSolveCaptcha', 'captchaMaxAttempts', 'autoRefreshCaptchaOnRetry', 'autoBrowseGradesAfterLogin', 'updatedAt'
+              ])
             )
           );
-        allow delete: if isOwner(userId) && (settingId == 'groq' || settingId == 'scheduler');
+        allow delete: if isOwner(userId) && (settingId == 'groq' || settingId == 'scheduler' || settingId == 'automation');
       }
 
       match /executions/{runId} {

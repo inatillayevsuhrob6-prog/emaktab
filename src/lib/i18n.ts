@@ -241,6 +241,9 @@ export interface Translations {
     solveCaptchaBtn: string;
     frameWaiting: string;
     batchStripTitle: string;
+    autoCaptchaOn: string;
+    autoCaptchaOff: string;
+    openAutomationSettings: string;
   };
   ai: {
     assistantTitle: string;
@@ -323,6 +326,24 @@ export interface Translations {
     isolationTitle: string;
     isolationItems: string[];
     vaultLockedBanner: string;
+  };
+  automationSettings: {
+    title: string;
+    subtitle: string;
+    activeStatus: string;
+    manualStatus: string;
+    autoSolveTitle: string;
+    autoSolveDesc: string;
+    autoRefreshTitle: string;
+    autoRefreshDesc: string;
+    autoBrowseTitle: string;
+    autoBrowseDesc: string;
+    maxAttemptsTitle: string;
+    maxAttemptsDesc: string;
+    attemptsUnit: string;
+    saveBtn: string;
+    savedToast: string;
+    shortcutBtn: string;
   };
 }
 
@@ -576,6 +597,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       solveCaptchaBtn: 'AI bilan kodni o‘qish',
       frameWaiting: 'Brauzer tasviri kutilmoqda...',
       batchStripTitle: 'Hisoblar jonli navbati (ko‘rish uchun bosing)',
+      autoCaptchaOn: 'AI Avto-tasdiq: Yoqilgan',
+      autoCaptchaOff: 'AI Avto-tasdiq: O‘chiq',
+      openAutomationSettings: 'Sozlamalar',
     },
     ai: {
       assistantTitle: 'Nexus AI yordamchi',
@@ -669,6 +693,24 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Har bir muhim amal uchun foydalanuvchi tasdig‘i va to‘liq audit jurnali',
       ],
       vaultLockedBanner: 'Ombor qulflangan',
+    },
+    automationSettings: {
+      title: 'Pro avtomatlashtirish va AI tasdiq kodi',
+      subtitle: 'eMaktab kirishidagi CAPTCHA rasmlarini foydalanuvchidan so‘ramasdan avtomatik o‘qish va yuborish qoidalarini boshqaring.',
+      activeStatus: 'Avto-kiritish faol',
+      manualStatus: 'Qo‘lda tasdiqlash',
+      autoSolveTitle: 'AI tasdiq kodini so‘ramasdan avtomatik kiritish',
+      autoSolveDesc: 'Yoqilganda AI eMaktab CAPTCHA kodini o‘zi o‘qiydi, maydonga yozadi va darhol tizimga kiradi.',
+      autoRefreshTitle: 'Xatolik bo‘lsa CAPTCHA rasmini yangilab qayta o‘qish',
+      autoRefreshDesc: 'Birinchi urinishda kod mos kelmasa, CAPTCHA yangilanadi va AI yangi tasvirni qayta o‘qiydi.',
+      autoBrowseTitle: 'Kirgandan so‘ng baholarni avtomatik ko‘rib chiqish',
+      autoBrowseDesc: 'Har bir muvaffaqiyatli kirishdan keyin kundalik va baholar lentasi avtomatik ko‘rsatiladi.',
+      maxAttemptsTitle: 'AI qayta urinishlar chuqurligi',
+      maxAttemptsDesc: 'Bir sessiya davomida tasdiq kodini avtomatik o‘qish uchun ruxsat etilgan maksimal urinishlar soni.',
+      attemptsUnit: 'urinish',
+      saveBtn: 'Avtomatlashtirishni saqlash',
+      savedToast: 'Avtomatlashtirish sozlamalari saqlandi',
+      shortcutBtn: 'Avto-tasdiq sozlamalarini ochish',
     },
   },
   en: {
@@ -920,6 +962,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       solveCaptchaBtn: 'Read Code with AI',
       frameWaiting: 'Waiting for live viewport frame...',
       batchStripTitle: 'Batch Account Queue (click any student to view screen)',
+      autoCaptchaOn: 'AI Auto-CAPTCHA: ON',
+      autoCaptchaOff: 'AI Auto-CAPTCHA: OFF',
+      openAutomationSettings: 'Settings',
     },
     ai: {
       assistantTitle: 'Nexus AI Assistant',
@@ -1013,6 +1058,24 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Confirmation gate for mutating operations & persistent audit logs',
       ],
       vaultLockedBanner: 'Vault Locked',
+    },
+    automationSettings: {
+      title: 'Pro Automation & AI Verification Engine',
+      subtitle: 'Control zero-prompt automatic CAPTCHA reading, smart image refresh retries, and post-login browsing.',
+      activeStatus: 'Auto-Submit Active',
+      manualStatus: 'Manual Prompt Mode',
+      autoSolveTitle: 'Auto-read & submit verification codes without prompting',
+      autoSolveDesc: 'When enabled, AI automatically reads eMaktab CAPTCHA characters, fills the field, and submits login immediately.',
+      autoRefreshTitle: 'Refresh CAPTCHA image automatically on retry',
+      autoRefreshDesc: 'Clicks the CAPTCHA reload icon before retrying so AI gets a fresh, clear verification image.',
+      autoBrowseTitle: 'Auto-browse student grades after login',
+      autoBrowseDesc: 'Automatically advances through eMaktab feed and diary grades right after sign-in.',
+      maxAttemptsTitle: 'AI Retry Depth',
+      maxAttemptsDesc: 'Maximum automatic CAPTCHA recognition attempts per session before pausing.',
+      attemptsUnit: 'attempts',
+      saveBtn: 'Save Automation Settings',
+      savedToast: 'Automation settings saved',
+      shortcutBtn: 'Configure Auto-CAPTCHA',
     },
   },
   ru: {
@@ -1264,6 +1327,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       solveCaptchaBtn: 'Распознать код ИИ',
       frameWaiting: 'Ожидание кадра браузера...',
       batchStripTitle: 'Очередь аккаунтов (нажмите для просмотра экрана)',
+      autoCaptchaOn: 'ИИ Авто-CAPTCHA: ВКЛ',
+      autoCaptchaOff: 'ИИ Авто-CAPTCHA: ВЫКЛ',
+      openAutomationSettings: 'Настройки',
     },
     ai: {
       assistantTitle: 'ИИ-ассистент Nexus',
@@ -1357,6 +1423,24 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Обязательное подтверждение изменений и аудит-логирование',
       ],
       vaultLockedBanner: 'Хранилище заблокировано',
+    },
+    automationSettings: {
+      title: 'Про-автоматизация и ИИ-подтверждение',
+      subtitle: 'Управление автоматическим чтением и отправкой кода CAPTCHA без запроса у пользователя.',
+      activeStatus: 'Автоввод активен',
+      manualStatus: 'Ручной режим',
+      autoSolveTitle: 'Автоматически вводить код подтверждения без запроса',
+      autoSolveDesc: 'Когда включено, ИИ сам считывает CAPTCHA eMaktab, заполняет поле и сразу отправляет вход.',
+      autoRefreshTitle: 'Обновлять изображение CAPTCHA при повторе',
+      autoRefreshDesc: 'При неудачной первой попытке автоматически обновляет картинку CAPTCHA перед следующим распознаванием.',
+      autoBrowseTitle: 'Автоматически просматривать оценки после входа',
+      autoBrowseDesc: 'Сразу после успешного входа открывает ленту и дневник с оценками.',
+      maxAttemptsTitle: 'Глубина попыток ИИ',
+      maxAttemptsDesc: 'Максимальное число автоматических попыток распознавания CAPTCHA за один вход.',
+      attemptsUnit: 'попыток',
+      saveBtn: 'Сохранить автоматизацию',
+      savedToast: 'Настройки автоматизации сохранены',
+      shortcutBtn: 'Настроить авто-CAPTCHA',
     },
   },
 };

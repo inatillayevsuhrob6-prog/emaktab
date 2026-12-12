@@ -169,6 +169,14 @@ export interface SchedulerSettings {
   lastRunSummary: string;
 }
 
+export interface AutomationSettings {
+  ownerId: string;
+  autoSolveCaptcha: boolean;
+  captchaMaxAttempts: number;
+  autoRefreshCaptchaOnRetry: boolean;
+  autoBrowseGradesAfterLogin: boolean;
+}
+
 export interface BatchJobItem {
   accountId: string;
   accountLabel: string;

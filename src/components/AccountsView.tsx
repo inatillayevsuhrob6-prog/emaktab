@@ -311,7 +311,7 @@ export function AccountsView({
             type="button"
             disabled={connectingAll || batchRunning || accounts.length === 0}
             onClick={() => void onConnectAll()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 disabled:opacity-50 border border-emerald-500/30 text-xs font-medium text-emerald-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-50 border border-emerald-500/30 text-xs font-medium text-emerald-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             {connectingAll || batchRunning ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
@@ -326,7 +326,7 @@ export function AccountsView({
               setBulkError(null);
               setBulkOpen(true);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0D121D] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-violet-400" />
             <span>{t.accounts.bulkImportBtn}</span>
@@ -345,11 +345,11 @@ export function AccountsView({
       {/* Daily Auto-Login Scheduler Card */}
       <form
         onSubmit={(e) => void handleSchedulerSave(e)}
-        className="p-5 rounded-xl bg-[#0B1120] border border-slate-800/90 space-y-4"
+        className="p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-4"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/[0.07]">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-blue-500/10 border border-blue-500/25 flex items-center justify-center text-blue-400 shrink-0 mt-0.5">
+            <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0 mt-0.5">
               <CalendarClock className="w-4.5 h-4.5" />
             </div>
             <div className="min-w-0">
@@ -369,7 +369,7 @@ export function AccountsView({
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#060913] border border-slate-800 cursor-pointer shrink-0">
+          <label className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#070A11] border border-white/[0.08] cursor-pointer shrink-0 hover:border-white/[0.15] transition-colors">
             <input
               type="checkbox"
               checked={schedDraft.enabled}
@@ -391,7 +391,7 @@ export function AccountsView({
               type="time"
               value={schedDraft.dailyTime}
               onChange={(e) => setSchedDraft((s) => ({ ...s, dailyTime: e.target.value }))}
-              className="w-full px-3.5 py-2 rounded-xl bg-[#060913] border border-slate-700/80 focus:border-blue-500 focus:outline-none font-mono text-sm text-white"
+              className="w-full px-3.5 py-2 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none font-mono text-sm text-white"
             />
           </div>
 
@@ -402,7 +402,7 @@ export function AccountsView({
             <select
               value={schedDraft.timezone}
               onChange={(e) => setSchedDraft((s) => ({ ...s, timezone: e.target.value }))}
-              className="w-full px-3.5 py-2 rounded-xl bg-[#060913] border border-slate-700/80 focus:border-blue-500 focus:outline-none text-sm text-white"
+              className="w-full px-3.5 py-2 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none text-sm text-white"
             >
               {TIMEZONE_OPTIONS.map((tz) => (
                 <option key={tz} value={tz}>
@@ -446,10 +446,10 @@ export function AccountsView({
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-800/70">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-white/[0.06]">
           <div className="text-xs text-slate-400">
             <span className="text-slate-500">{t.scheduler.lastRunLabel}:</span>{' '}
-            <span className="font-mono text-slate-300">
+            <span className="font-mono text-slate-300 tabular-nums">
               {schedulerSettings.lastRunDate
                 ? `${schedulerSettings.lastRunDate} · ${schedulerSettings.lastRunSummary}`
                 : t.common.never}
@@ -461,7 +461,7 @@ export function AccountsView({
               type="button"
               disabled={connectingAll || batchRunning || accounts.length === 0}
               onClick={() => void onConnectAll()}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 border border-slate-700/80 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-50 border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 text-emerald-400" />
               <span>{t.scheduler.runAllNowBtn}</span>
@@ -483,7 +483,7 @@ export function AccountsView({
       </form>
 
       {unrememberedAccounts.length > 0 && (
-        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3 text-xs text-amber-200">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
             <span className="leading-relaxed">
@@ -510,7 +510,7 @@ export function AccountsView({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t.common.searchPlaceholder}
-            className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#0B1120] border border-slate-800/90 focus:border-blue-500 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
+            className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#0D121D] border border-white/[0.08] focus:border-blue-500 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
           />
         </div>
         <div className="text-xs font-mono text-slate-400 tabular-nums">
@@ -520,7 +520,7 @@ export function AccountsView({
 
       {/* Account Table */}
       {filtered.length === 0 ? (
-        <div className="p-12 rounded-2xl bg-[#0B1120] border border-slate-800/80 text-center space-y-4">
+        <div className="p-12 rounded-2xl bg-[#0D121D] border border-white/[0.07] text-center space-y-4">
           <div className="font-display text-lg font-semibold text-white">
             {t.accounts.emptyTitle}
           </div>
@@ -532,7 +532,7 @@ export function AccountsView({
                 setBulkError(null);
                 setBulkOpen(true);
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
             >
               <FileSpreadsheet className="w-4 h-4 text-violet-400" />
               <span>{t.accounts.bulkImportBtn}</span>
@@ -548,18 +548,18 @@ export function AccountsView({
           </div>
         </div>
       ) : (
-        <div className="rounded-xl bg-[#0B1120] border border-slate-800/80 overflow-x-auto">
+        <div className="rounded-2xl bg-[#0D121D] border border-white/[0.07] overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-800/80 text-xs text-slate-400">
-                <th className="py-3.5 px-4 font-medium">{t.accounts.labelField}</th>
-                <th className="py-3.5 px-4 font-medium">{t.accounts.usernameField}</th>
-                <th className="py-3.5 px-4 font-medium">{t.accounts.status}</th>
-                <th className="py-3.5 px-4 font-medium">{t.accounts.lastLogin}</th>
-                <th className="py-3.5 px-4 font-medium text-right">{t.accounts.actions}</th>
+              <tr className="border-b border-white/[0.07] text-xs text-slate-400">
+                <th className="py-3 px-4 font-medium">{t.accounts.labelField}</th>
+                <th className="py-3 px-4 font-medium">{t.accounts.usernameField}</th>
+                <th className="py-3 px-4 font-medium">{t.accounts.status}</th>
+                <th className="py-3 px-4 font-medium">{t.accounts.lastLogin}</th>
+                <th className="py-3 px-4 font-medium text-right">{t.accounts.actions}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70 text-sm">
+            <tbody className="divide-y divide-white/[0.06] text-sm">
               {filtered.map((acc) => {
                 const live = sessions[acc.id];
                 const status = live?.status || acc.lastStatus || 'disconnected';
@@ -571,8 +571,8 @@ export function AccountsView({
                 const isBusy = busyAccountId === acc.id;
 
                 return (
-                  <tr key={acc.id} className="hover:bg-slate-900/40 transition-colors">
-                    <td className="py-3.5 px-4">
+                  <tr key={acc.id} className="hover:bg-white/[0.025] transition-colors">
+                    <td className="py-3 px-4">
                       <div className="font-medium text-white">{acc.label}</div>
                       <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
                         <span
@@ -594,10 +594,8 @@ export function AccountsView({
                         )}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-xs text-slate-300">
-                      {acc.username}
-                    </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4 font-mono text-xs text-slate-300">{acc.username}</td>
+                    <td className="py-3 px-4">
                       <StatusIndicator
                         status={status}
                         label={t.statuses[status as keyof typeof t.statuses] || status}
@@ -608,7 +606,7 @@ export function AccountsView({
                         </div>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-xs text-slate-400">
+                    <td className="py-3 px-4 text-xs text-slate-400">
                       {(() => {
                         const nexusAt = live?.lastLoginAt || acc.lastLoginAt;
                         const portalAt = live?.portalLastActivityAt || acc.portalLastActivityAt || '';
@@ -650,14 +648,14 @@ export function AccountsView({
                         );
                       })()}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       <div className="flex items-center justify-end gap-2">
                         {isActive ? (
                           <>
                             <button
                               type="button"
                               onClick={() => onOpenLiveBrowser(acc.id)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-blue-300 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               <Globe className="w-3.5 h-3.5" />
                               <span>{t.accounts.viewLive}</span>
@@ -665,7 +663,7 @@ export function AccountsView({
                             <button
                               type="button"
                               onClick={() => void onDisconnectAccount(acc)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-slate-300 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               <PowerOff className="w-3.5 h-3.5" />
                               <span>{t.common.disconnect}</span>
@@ -702,7 +700,7 @@ export function AccountsView({
                           type="button"
                           onClick={() => openEdit(acc)}
                           aria-label={t.common.edit}
-                          className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
@@ -727,7 +725,7 @@ export function AccountsView({
       {/* Bulk Import Modal (30+ accounts) */}
       {bulkOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl rounded-2xl bg-[#0B1120] border border-slate-800 p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-2xl bg-[#0D121D] border border-white/[0.1] p-6 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
             <div>
               <h2 className="font-display text-lg font-semibold text-white">
                 {t.accounts.bulkImportTitle}
@@ -738,7 +736,7 @@ export function AccountsView({
             </div>
 
             {bulkError && (
-              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
                 {bulkError}
               </div>
             )}
@@ -749,7 +747,7 @@ export function AccountsView({
                 value={bulkText}
                 onChange={(e) => setBulkText(e.target.value)}
                 placeholder={t.accounts.bulkImportPlaceholder}
-                className="w-full px-3.5 py-3 rounded-xl bg-[#060913] border border-slate-700/80 focus:border-blue-500 focus:outline-none font-mono text-xs text-slate-100 placeholder:text-slate-600"
+                className="w-full px-3.5 py-3 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none font-mono text-xs text-slate-100 placeholder:text-slate-600"
               />
 
               <div className="flex items-center justify-between text-xs">
@@ -760,12 +758,10 @@ export function AccountsView({
               </div>
 
               {parsedBulk.length > 0 && (
-                <div className="rounded-xl bg-[#060913] border border-slate-800/80 divide-y divide-slate-800/60 max-h-44 overflow-y-auto">
+                <div className="rounded-xl bg-[#070A11] border border-white/[0.07] divide-y divide-white/[0.05] max-h-44 overflow-y-auto">
                   {parsedBulk.slice(0, 12).map((item, idx) => {
                     const maskedPass =
-                      item.password.length > 3
-                        ? `••••${item.password.slice(-2)}`
-                        : '••••';
+                      item.password.length > 3 ? `••••${item.password.slice(-2)}` : '••••';
                     return (
                       <div
                         key={`${item.username}-${idx}`}
@@ -800,7 +796,7 @@ export function AccountsView({
                 <button
                   type="button"
                   onClick={() => setBulkOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-300 cursor-pointer"
                 >
                   {t.common.cancel}
                 </button>
@@ -822,14 +818,14 @@ export function AccountsView({
 
       {/* Add / Edit Account Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[#0B1120] border border-slate-800 p-6 space-y-5">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0D121D] border border-white/[0.1] p-6 space-y-5 shadow-2xl">
             <h2 className="font-display text-lg font-semibold text-white">
               {editing ? t.accounts.editAccount : t.accounts.addAccount}
             </h2>
 
             {formError && (
-              <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+              <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
                 {formError}
               </div>
             )}
@@ -845,7 +841,7 @@ export function AccountsView({
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder={t.accounts.labelPlaceholder}
                   required
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#060913] border border-slate-700/80 focus:border-blue-500 focus:outline-none text-sm text-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none text-sm text-white"
                 />
               </div>
 
@@ -859,7 +855,7 @@ export function AccountsView({
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder={t.accounts.usernamePlaceholder}
                   required
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#060913] border border-slate-700/80 focus:border-blue-500 focus:outline-none text-sm text-white"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none text-sm text-white"
                 />
               </div>
 
@@ -873,7 +869,7 @@ export function AccountsView({
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={editing ? t.accounts.passwordKeepHint : t.accounts.passwordPlaceholder}
-                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-[#060913] border border-slate-700/80 focus:border-blue-500 focus:outline-none text-sm text-white"
+                    className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none text-sm text-white"
                   />
                   <button
                     type="button"
@@ -886,7 +882,7 @@ export function AccountsView({
                 </div>
               </div>
 
-              <label className="flex items-start gap-3 p-3 rounded-xl bg-[#060913] border border-slate-800/80 cursor-pointer">
+              <label className="flex items-start gap-3 p-3 rounded-xl bg-[#070A11] border border-white/[0.07] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={rememberAccount}
@@ -903,7 +899,7 @@ export function AccountsView({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-300 cursor-pointer"
                 >
                   {t.common.cancel}
                 </button>
@@ -923,8 +919,8 @@ export function AccountsView({
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-[#0B1120] border border-slate-800 p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-[#0D121D] border border-white/[0.1] p-6 space-y-4 shadow-2xl">
             <h2 className="font-display text-lg font-semibold text-white">
               {t.accounts.deleteConfirmTitle}
             </h2>
@@ -936,7 +932,7 @@ export function AccountsView({
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-300 cursor-pointer"
               >
                 {t.common.cancel}
               </button>
@@ -958,8 +954,8 @@ export function AccountsView({
 
       {/* Ephemeral Password Prompt Modal */}
       {ephemeralTarget && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-[#0B1120] border border-slate-800 p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-[#0D121D] border border-white/[0.1] p-6 space-y-4 shadow-2xl">
             <h2 className="font-display text-lg font-semibold text-white">
               {t.accounts.ephemeralTitle}
             </h2>
@@ -973,7 +969,7 @@ export function AccountsView({
                   placeholder={t.accounts.passwordPlaceholder}
                   autoFocus
                   required
-                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-[#060913] border border-slate-700/80 focus:border-blue-500 focus:outline-none text-sm text-white"
+                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none text-sm text-white"
                 />
                 <button
                   type="button"
@@ -983,7 +979,7 @@ export function AccountsView({
                   {ephemeralShow ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#060913] border border-slate-800/80 cursor-pointer">
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#070A11] border border-white/[0.07] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={ephemeralSaveToVault}
@@ -998,7 +994,7 @@ export function AccountsView({
                 <button
                   type="button"
                   onClick={() => setEphemeralTarget(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-300 cursor-pointer"
                 >
                   {t.common.cancel}
                 </button>

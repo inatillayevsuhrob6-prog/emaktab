@@ -117,7 +117,7 @@ export function AiAssistantView({
         <button
           type="button"
           onClick={() => onNavigate('execution_center')}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/30 text-xs font-medium text-violet-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 text-xs font-medium text-violet-200 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
         >
           <Sparkles className="w-3.5 h-3.5 text-violet-400" />
           <span>{t.nav.executionCenter}</span>
@@ -125,7 +125,7 @@ export function AiAssistantView({
       </div>
 
       {!aiReady && (
-        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 text-xs text-amber-200">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
             <span>{t.ai.noGroqKeyNotice}</span>
@@ -142,7 +142,7 @@ export function AiAssistantView({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Command Composer */}
-        <div className="lg:col-span-6 p-6 rounded-xl bg-[#0B1120] border border-slate-800/80 space-y-5">
+        <div className="lg:col-span-6 p-6 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-5">
           {/* Account selector & sanitized context */}
           <div className="space-y-2">
             <label className="block text-xs font-medium text-slate-300">
@@ -152,7 +152,7 @@ export function AiAssistantView({
               <select
                 value={selectedAccount?.id || ''}
                 onChange={(e) => onSelectAccount(e.target.value)}
-                className="flex-1 min-w-[220px] px-3.5 py-2.5 rounded-xl bg-[#060913] border border-slate-700/80 text-sm text-white focus:border-violet-500 focus:outline-none"
+                className="flex-1 min-w-[220px] px-3.5 py-2.5 rounded-xl bg-[#070A11] border border-white/[0.09] text-sm text-white focus:border-violet-500 focus:outline-none"
               >
                 {accounts.length === 0 ? (
                   <option value="">{t.common.noData}</option>
@@ -176,7 +176,7 @@ export function AiAssistantView({
                   <button
                     type="button"
                     onClick={() => onOpenLiveBrowser(selectedAccount.id)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#060913] hover:bg-slate-900 border border-slate-800 text-[11px] font-medium text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#070A11] hover:bg-white/[0.06] border border-white/[0.08] text-[11px] font-medium text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Globe className="w-3 h-3 text-blue-400" />
                     <span>{t.accounts.viewLive}</span>
@@ -217,7 +217,7 @@ export function AiAssistantView({
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={t.ai.promptPlaceholder}
-              className="w-full p-4 rounded-xl bg-[#060913] border border-slate-700/80 focus:border-violet-500 focus:outline-none text-sm text-white placeholder:text-slate-500 resize-none"
+              className="w-full p-4 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-violet-500 focus:outline-none text-sm text-white placeholder:text-slate-500 resize-none"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -237,7 +237,7 @@ export function AiAssistantView({
           </form>
 
           {/* Example Quick Commands */}
-          <div className="pt-3 border-t border-slate-800/70 space-y-2.5">
+          <div className="pt-3 border-t border-white/[0.06] space-y-2.5">
             <div className="text-xs font-medium text-slate-400">Quick Commands</div>
             <div className="flex flex-wrap gap-2">
               {t.ai.quickCommands.map((cmd) => (
@@ -246,7 +246,7 @@ export function AiAssistantView({
                   type="button"
                   disabled={planning}
                   onClick={() => void handleQuickRun(cmd)}
-                  className="px-3 py-1.5 rounded-lg bg-[#060913] hover:bg-slate-900 border border-slate-800 hover:border-violet-500/40 disabled:opacity-50 text-xs text-slate-300 hover:text-white transition-colors text-left cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-[#070A11] hover:bg-white/[0.06] border border-white/[0.08] hover:border-violet-500/40 disabled:opacity-50 text-xs text-slate-300 hover:text-white transition-colors text-left cursor-pointer"
                 >
                   {cmd}
                 </button>
@@ -256,7 +256,7 @@ export function AiAssistantView({
         </div>
 
         {/* Right: Live Plan Preview, Controls & Completion Report */}
-        <div className="lg:col-span-6 p-6 rounded-xl bg-[#0B1120] border border-slate-800/80 space-y-4">
+        <div className="lg:col-span-6 p-6 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <h2 className="font-display text-base font-semibold text-white">{t.ai.taskPlan}</h2>
@@ -279,7 +279,7 @@ export function AiAssistantView({
                   <button
                     type="button"
                     onClick={() => onOpenLiveBrowser(latestRun.accountId)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#060913] hover:bg-slate-900 border border-slate-800 text-[11px] font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#070A11] hover:bg-white/[0.06] border border-white/[0.08] text-[11px] font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
                   >
                     <Globe className="w-3 h-3 text-blue-400" />
                     <span>{t.accounts.viewLive}</span>
@@ -306,7 +306,7 @@ export function AiAssistantView({
                       type="button"
                       onClick={() => void onPauseRun(latestRun.id)}
                       aria-label={t.liveBrowser.pause}
-                      className="p-1.5 rounded-lg bg-amber-600/20 border border-amber-500/30 text-amber-300 cursor-pointer"
+                      className="p-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 cursor-pointer"
                     >
                       <Pause className="w-3.5 h-3.5" />
                     </button>
@@ -315,7 +315,7 @@ export function AiAssistantView({
                     type="button"
                     onClick={() => void onStopRun(latestRun.id)}
                     aria-label={t.liveBrowser.stop}
-                    className="p-1.5 rounded-lg bg-rose-600/20 border border-rose-500/30 text-rose-300 cursor-pointer"
+                    className="p-1.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 cursor-pointer"
                   >
                     <Square className="w-3.5 h-3.5" />
                   </button>
@@ -353,7 +353,7 @@ export function AiAssistantView({
                 key={latestRun.id}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2 }}
+                transition={{ duration: 0.18 }}
                 className="space-y-4"
               >
                 {latestRun.summary && (
@@ -391,7 +391,7 @@ export function AiAssistantView({
                       <button
                         type="button"
                         onClick={() => void onStopRun(latestRun.id)}
-                        className="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 cursor-pointer"
+                        className="px-3.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-300 cursor-pointer"
                       >
                         {t.ai.rejectCancel}
                       </button>
@@ -412,7 +412,7 @@ export function AiAssistantView({
                   </div>
                 )}
 
-                <div className="divide-y divide-slate-800/70">
+                <div className="divide-y divide-white/[0.06]">
                   {latestRun.steps.map((step, idx) => (
                     <div key={step.id} className="py-2.5 flex items-start justify-between gap-3">
                       <div className="flex items-start gap-2.5 min-w-0">
@@ -453,7 +453,7 @@ export function AiAssistantView({
                 </div>
 
                 {latestRun.report && (
-                  <div className="p-4 rounded-xl bg-[#060913] border border-violet-500/25 text-xs text-slate-200 leading-relaxed whitespace-pre-wrap">
+                  <div className="p-4 rounded-xl bg-[#070A11] border border-violet-500/25 text-xs text-slate-200 leading-relaxed whitespace-pre-wrap">
                     <div className="font-semibold text-violet-300 mb-1.5">
                       {t.ai.completionReport}
                     </div>
@@ -462,7 +462,7 @@ export function AiAssistantView({
                 )}
 
                 {latestRun.logs.length > 0 && (
-                  <div className="p-3 rounded-xl bg-[#060913] border border-slate-800/80 space-y-1.5 font-mono text-[11px]">
+                  <div className="p-3 rounded-xl bg-[#070A11] border border-white/[0.07] space-y-1.5 font-mono text-[11px]">
                     <div className="text-slate-400 font-sans text-[11px] font-medium">
                       {t.ai.realtimeLogs}
                     </div>
@@ -532,14 +532,15 @@ export function ExecutionCenterWindow({
     : 'disconnected';
 
   const completedCount = activeRun?.steps.filter((s) => s.status === 'completed').length || 0;
-  const pendingCount = activeRun?.steps.filter((s) => s.status === 'pending' || s.status === 'running').length || 0;
+  const pendingCount =
+    activeRun?.steps.filter((s) => s.status === 'pending' || s.status === 'running').length || 0;
   const failedCount = activeRun?.steps.filter((s) => s.status === 'failed').length || 0;
   const runningStep = activeRun?.steps.find((s) => s.status === 'running');
 
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-xl bg-[#0B1120] border border-slate-800/80">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-2xl bg-[#0D121D] border border-white/[0.07]">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2.5">
             <Sparkles className="w-4 h-4 text-violet-400 shrink-0" />
@@ -568,7 +569,7 @@ export function ExecutionCenterWindow({
             <select
               value={activeRun?.id || ''}
               onChange={(e) => onSelectRun(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-[#060913] border border-slate-700/80 text-xs text-slate-100 max-w-[230px]"
+              className="px-3 py-1.5 rounded-lg bg-[#070A11] border border-white/[0.09] text-xs text-slate-100 max-w-[230px]"
             >
               {runs.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -593,7 +594,7 @@ export function ExecutionCenterWindow({
                 <button
                   type="button"
                   onClick={() => void onPauseRun(activeRun.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600/20 border border-amber-500/30 text-amber-300 text-xs font-medium cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-medium cursor-pointer"
                 >
                   <Pause className="w-3.5 h-3.5" />
                   <span>{t.liveBrowser.pause}</span>
@@ -602,7 +603,7 @@ export function ExecutionCenterWindow({
               <button
                 type="button"
                 onClick={() => void onStopRun(activeRun.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600/20 border border-rose-500/30 text-rose-300 text-xs font-medium cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-medium cursor-pointer"
               >
                 <Square className="w-3.5 h-3.5" />
                 <span>{t.liveBrowser.stop}</span>
@@ -613,7 +614,7 @@ export function ExecutionCenterWindow({
       </div>
 
       {!activeRun ? (
-        <div className="p-12 rounded-xl bg-[#0B1120] border border-slate-800/80 text-center space-y-2">
+        <div className="p-12 rounded-2xl bg-[#0D121D] border border-white/[0.07] text-center space-y-2">
           <Bot className="w-10 h-10 text-slate-600 mx-auto" />
           <div className="font-display text-base font-semibold text-white">
             {t.ai.noRunsTitle}
@@ -624,31 +625,31 @@ export function ExecutionCenterWindow({
         <>
           {/* Execution Metrics Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <div className="p-3.5 rounded-xl bg-[#0B1120] border border-slate-800/80">
+            <div className="p-3.5 rounded-2xl bg-[#0D121D] border border-white/[0.07]">
               <div className="text-[11px] text-slate-400">{t.ai.completedSteps}</div>
-              <div className="font-mono text-xl font-semibold text-emerald-400 tabular-nums mt-1">
+              <div className="font-display text-2xl font-semibold text-emerald-400 tabular-nums mt-1">
                 {completedCount}
               </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#0B1120] border border-slate-800/80">
+            <div className="p-3.5 rounded-2xl bg-[#0D121D] border border-white/[0.07]">
               <div className="text-[11px] text-slate-400">{t.ai.pendingSteps}</div>
-              <div className="font-mono text-xl font-semibold text-blue-400 tabular-nums mt-1">
+              <div className="font-display text-2xl font-semibold text-blue-400 tabular-nums mt-1">
                 {pendingCount}
               </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#0B1120] border border-slate-800/80">
+            <div className="p-3.5 rounded-2xl bg-[#0D121D] border border-white/[0.07]">
               <div className="text-[11px] text-slate-400">{t.ai.failedSteps}</div>
-              <div className="font-mono text-xl font-semibold text-rose-400 tabular-nums mt-1">
+              <div className="font-display text-2xl font-semibold text-rose-400 tabular-nums mt-1">
                 {failedCount}
               </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#0B1120] border border-slate-800/80">
+            <div className="p-3.5 rounded-2xl bg-[#0D121D] border border-white/[0.07]">
               <div className="text-[11px] text-slate-400">{t.ai.duration}</div>
-              <div className="font-mono text-xl font-semibold text-slate-100 tabular-nums mt-1">
+              <div className="font-display text-2xl font-semibold text-slate-100 tabular-nums mt-1">
                 {(activeRun.durationMs / 1000).toFixed(1)}s
               </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#0B1120] border border-slate-800/80 col-span-2 sm:col-span-1">
+            <div className="p-3.5 rounded-2xl bg-[#0D121D] border border-white/[0.07] col-span-2 sm:col-span-1">
               <div className="text-[11px] text-slate-400 mb-1.5">{t.ai.browserConnection}</div>
               <StatusIndicator
                 status={sessionStatus}
@@ -659,7 +660,7 @@ export function ExecutionCenterWindow({
 
           {/* Confirmation Banner */}
           {activeRun.status === 'awaiting_confirmation' && (
-            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="text-sm font-semibold text-amber-300">
@@ -690,7 +691,7 @@ export function ExecutionCenterWindow({
                   <button
                     type="button"
                     onClick={() => void onStopRun(activeRun.id)}
-                    className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 cursor-pointer"
+                    className="px-4 py-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-300 cursor-pointer"
                   >
                     {t.ai.rejectCancel}
                   </button>
@@ -709,7 +710,7 @@ export function ExecutionCenterWindow({
             <div
               className={`${
                 compact ? '' : 'xl:col-span-7'
-              } p-5 rounded-xl bg-[#0B1120] border border-slate-800/80 space-y-4`}
+              } p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-4`}
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-semibold text-white">{t.ai.taskPlan}</h3>
@@ -719,7 +720,7 @@ export function ExecutionCenterWindow({
               </div>
 
               {runningStep && (
-                <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/30 flex items-center gap-2.5 text-xs text-blue-200">
+                <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 flex items-center gap-2.5 text-xs text-blue-200">
                   <Loader2 className="w-4 h-4 animate-spin text-blue-400 shrink-0" />
                   <span>
                     {t.ai.currentTask}: {runningStep.title}
@@ -727,7 +728,7 @@ export function ExecutionCenterWindow({
                 </div>
               )}
 
-              <div className="divide-y divide-slate-800/70">
+              <div className="divide-y divide-white/[0.06]">
                 {activeRun.steps.map((step, idx) => (
                   <div key={step.id} className="py-3 flex items-start justify-between gap-4">
                     <div className="flex items-start gap-3 min-w-0">
@@ -763,7 +764,7 @@ export function ExecutionCenterWindow({
               </div>
 
               {activeRun.report && (
-                <div className="p-4 rounded-xl bg-[#060913] border border-slate-800 space-y-1.5">
+                <div className="p-4 rounded-xl bg-[#070A11] border border-white/[0.07] space-y-1.5">
                   <div className="text-xs font-semibold text-violet-300">
                     {t.ai.completionReport}
                   </div>
@@ -778,7 +779,7 @@ export function ExecutionCenterWindow({
             <div
               className={`${
                 compact ? '' : 'xl:col-span-5'
-              } p-5 rounded-xl bg-[#060913] border border-slate-800/80 flex flex-col max-h-[520px]`}
+              } p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] flex flex-col max-h-[520px]`}
             >
               <h3 className="font-display text-sm font-semibold text-white mb-3">
                 {t.ai.realtimeLogs}

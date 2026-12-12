@@ -355,6 +355,32 @@
         "lastRunSummary",
         "updatedAt"
       ]
+    },
+    "AutomationSettings": {
+      "title": "AutomationSettings",
+      "description": "User preferences for AI automatic CAPTCHA verification and pro browser automation.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "autoSolveCaptcha": { "type": "boolean" },
+        "captchaMaxAttempts": { "type": "number" },
+        "autoRefreshCaptchaOnRetry": { "type": "boolean" },
+        "autoBrowseGradesAfterLogin": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "autoSolveCaptcha",
+        "captchaMaxAttempts",
+        "autoRefreshCaptchaOnRetry",
+        "autoBrowseGradesAfterLogin",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -368,7 +394,7 @@
     },
     "/users/{userId}/settings/{settingId}": {
       "schema": { "$ref": "#/entities/GroqApiSettings" },
-      "description": "Encrypted Groq API configuration and daily auto-login scheduler settings per user."
+      "description": "Encrypted Groq API configuration, daily auto-login scheduler settings, and AI automation settings per user."
     },
     "/users/{userId}/executions/{runId}": {
       "schema": { "$ref": "#/entities/ExecutionRun" },

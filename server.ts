@@ -149,8 +149,27 @@ interface ArmedSchedulerConfig {
   accounts: EncryptedAccountInput[];
 }
 
+export interface UserAutomationConfig {
+  autoSolveCaptcha: boolean;
+  captchaMaxAttempts: number;
+  autoRefreshCaptchaOnRetry: boolean;
+  autoBrowseGradesAfterLogin: boolean;
+}
+
+const DEFAULT_AUTOMATION_CONFIG: UserAutomationConfig = {
+  autoSolveCaptcha: true,
+  captchaMaxAttempts: 3,
+  autoRefreshCaptchaOnRetry: true,
+  autoBrowseGradesAfterLogin: true,
+};
+
 const activeBatchJobs = new Map<string, BatchLoginJob>();
 const armedSchedulers = new Map<string, ArmedSchedulerConfig>();
+const userAutomationConfigs = new Map<string, UserAutomationConfig>();
+
+function getUserAutomationConfig(uid: string): UserAutomationConfig {
+  return userAutomationConfigs.get(uid) || DEFAULT_AUTOMATION_CONFIG;
+}
 
 function getZonedDateAndTime(timezone: string): { date: string; time: string } {
   try {
@@ -283,13 +302,17 @@ function startBatchLoginJob(params: {
           );
         }
 
+        const autoCfg = getUserAutomationConfig(params.uid);
         let snap = await browserManager.connectAccount({
           uid: params.uid,
           accountId: acc.id,
           accountLabel: acc.label,
           username: acc.username,
           password: plain,
-          visitFeedAfterLogin: params.visitFeedAfterLogin,
+          visitFeedAfterLogin: params.visitFeedAfterLogin && autoCfg.autoBrowseGradesAfterLogin,
+          autoSolveCaptcha: autoCfg.autoSolveCaptcha,
+          captchaMaxAttempts: autoCfg.captchaMaxAttempts,
+          autoRefreshCaptchaOnRetry: autoCfg.autoRefreshCaptchaOnRetry,
         });
         plain = '';
 
@@ -543,13 +566,17 @@ async function runExecutionSteps(
           );
         }
 
+        const autoCfg = getUserAutomationConfig(run.uid);
         const resultSnap = await browserManager.connectAccount({
           uid: run.uid,
           accountId: run.accountId,
           accountLabel: run.accountLabel,
           username: run.username,
           password: plainPassword,
-          visitFeedAfterLogin: true,
+          visitFeedAfterLogin: autoCfg.autoBrowseGradesAfterLogin,
+          autoSolveCaptcha: autoCfg.autoSolveCaptcha,
+          captchaMaxAttempts: autoCfg.captchaMaxAttempts,
+          autoRefreshCaptchaOnRetry: autoCfg.autoRefreshCaptchaOnRetry,
         });
         plainPassword = '';
 
@@ -1061,6 +1088,37 @@ app.post('/api/groq/test', requireFirebaseAuth, async (req: AuthenticatedRequest
 });
 
 // ============================================================================
+// Pro Automation & AI Auto-CAPTCHA Settings Routes
+// ============================================================================
+app.get('/api/automation/settings', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
+  res.json({ settings: getUserAutomationConfig(req.user!.uid) });
+});
+
+app.post('/api/automation/settings', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
+  const uid = req.user!.uid;
+  const body = req.body as Partial<UserAutomationConfig>;
+  const current = getUserAutomationConfig(uid);
+  const next: UserAutomationConfig = {
+    autoSolveCaptcha:
+      typeof body.autoSolveCaptcha === 'boolean' ? body.autoSolveCaptcha : current.autoSolveCaptcha,
+    captchaMaxAttempts:
+      typeof body.captchaMaxAttempts === 'number'
+        ? Math.max(1, Math.min(5, Math.round(body.captchaMaxAttempts)))
+        : current.captchaMaxAttempts,
+    autoRefreshCaptchaOnRetry:
+      typeof body.autoRefreshCaptchaOnRetry === 'boolean'
+        ? body.autoRefreshCaptchaOnRetry
+        : current.autoRefreshCaptchaOnRetry,
+    autoBrowseGradesAfterLogin:
+      typeof body.autoBrowseGradesAfterLogin === 'boolean'
+        ? body.autoBrowseGradesAfterLogin
+        : current.autoBrowseGradesAfterLogin,
+  };
+  userAutomationConfigs.set(uid, next);
+  res.json({ settings: next });
+});
+
+// ============================================================================
 // Live Browser Session & SSE Streaming Routes
 // ============================================================================
 app.get('/api/sessions', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
@@ -1144,6 +1202,9 @@ app.post('/api/sessions/:accountId/connect', requireFirebaseAuth, async (req: Au
     encryptionTag,
     ephemeralPassword,
     visitFeedAfterLogin,
+    autoSolveCaptcha,
+    captchaMaxAttempts,
+    autoRefreshCaptchaOnRetry,
   } = req.body as {
     accountLabel?: string;
     username?: string;
@@ -1152,6 +1213,9 @@ app.post('/api/sessions/:accountId/connect', requireFirebaseAuth, async (req: Au
     encryptionTag?: string;
     ephemeralPassword?: string;
     visitFeedAfterLogin?: boolean;
+    autoSolveCaptcha?: boolean;
+    captchaMaxAttempts?: number;
+    autoRefreshCaptchaOnRetry?: boolean;
   };
 
   if (!accountId || !username) {
@@ -1181,6 +1245,8 @@ app.post('/api/sessions/:accountId/connect', requireFirebaseAuth, async (req: Au
     return;
   }
 
+  const autoCfg = getUserAutomationConfig(uid);
+
   try {
     const snapshot = await browserManager.connectAccount({
       uid,
@@ -1188,7 +1254,10 @@ app.post('/api/sessions/:accountId/connect', requireFirebaseAuth, async (req: Au
       accountLabel: accountLabel || username,
       username,
       password,
-      visitFeedAfterLogin: visitFeedAfterLogin ?? true,
+      visitFeedAfterLogin: (visitFeedAfterLogin ?? true) && autoCfg.autoBrowseGradesAfterLogin,
+      autoSolveCaptcha: autoSolveCaptcha ?? autoCfg.autoSolveCaptcha,
+      captchaMaxAttempts: captchaMaxAttempts ?? autoCfg.captchaMaxAttempts,
+      autoRefreshCaptchaOnRetry: autoRefreshCaptchaOnRetry ?? autoCfg.autoRefreshCaptchaOnRetry,
     });
     password = '';
     res.json({ session: snapshot });
@@ -1395,7 +1464,13 @@ app.post('/api/sessions/:accountId/browse-grades', requireFirebaseAuth, async (r
 
 app.post('/api/sessions/:accountId/solve-captcha', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
   try {
-    const snap = await browserManager.solveActiveCaptcha(req.user!.uid, String(req.params.accountId));
+    const uid = req.user!.uid;
+    const autoCfg = getUserAutomationConfig(uid);
+    const snap = await browserManager.solveActiveCaptcha(uid, String(req.params.accountId), {
+      maxAttempts: autoCfg.captchaMaxAttempts,
+      autoRefresh: autoCfg.autoRefreshCaptchaOnRetry,
+      visitFeedAfterLogin: autoCfg.autoBrowseGradesAfterLogin,
+    });
     if (!snap) {
       res.status(404).json({ error: 'No active session found for this account.' });
       return;
@@ -1782,6 +1857,7 @@ async function startServer(): Promise<void> {
 
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`EMAKTAB NEXUS AI control server running on http://0.0.0.0:${PORT}`);
+    browserManager.warmupBrowser();
   });
 }
 

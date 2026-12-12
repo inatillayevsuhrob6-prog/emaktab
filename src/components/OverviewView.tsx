@@ -65,7 +65,8 @@ export function OverviewView({
 
   const activeOps =
     runs.filter(
-      (r) => r.status === 'running' || r.status === 'planning' || r.status === 'awaiting_confirmation',
+      (r) =>
+        r.status === 'running' || r.status === 'planning' || r.status === 'awaiting_confirmation',
     ).length +
     Object.values(sessions).filter((s) => s.status === 'connecting').length +
     (batchJob?.status === 'running' ? 1 : 0);
@@ -77,30 +78,35 @@ export function OverviewView({
       label: t.overview.totalAccounts,
       value: totalAccounts,
       accent: 'text-slate-100',
+      iconColor: 'text-slate-400',
       icon: Users,
     },
     {
       label: t.overview.connectedAccounts,
       value: connectedCount,
       accent: 'text-emerald-400',
+      iconColor: 'text-emerald-400/80',
       icon: CheckCircle2,
     },
     {
       label: t.overview.disconnectedAccounts,
       value: disconnectedCount,
       accent: 'text-slate-300',
+      iconColor: 'text-slate-500',
       icon: WifiOff,
     },
     {
       label: t.overview.activeOperations,
       value: activeOps,
       accent: 'text-blue-400',
+      iconColor: 'text-blue-400/80',
       icon: Activity,
     },
     {
       label: t.overview.completedOperations,
       value: completedOps,
       accent: 'text-violet-400',
+      iconColor: 'text-violet-400/80',
       icon: Bot,
     },
   ];
@@ -137,7 +143,7 @@ export function OverviewView({
           <button
             type="button"
             onClick={() => onNavigate('live_browser')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0D121D] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Globe className="w-3.5 h-3.5 text-blue-400" />
             <span>{t.overview.openLiveWindow}</span>
@@ -145,7 +151,7 @@ export function OverviewView({
           <button
             type="button"
             onClick={() => onNavigate('ai_assistant')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0D121D] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Bot className="w-3.5 h-3.5 text-violet-400" />
             <span>{t.overview.openAiConsole}</span>
@@ -154,19 +160,19 @@ export function OverviewView({
       </div>
 
       {/* 5-Column Real KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
         {kpis.map((item) => {
           const Icon = item.icon;
           return (
             <div
               key={item.label}
-              className="p-4 rounded-xl bg-[#0B1120] border border-slate-800/80 flex flex-col justify-between gap-3"
+              className="p-4 rounded-2xl bg-[#0D121D] border border-white/[0.07] hover:border-white/[0.12] transition-colors flex flex-col justify-between gap-3"
             >
               <div className="flex items-center justify-between gap-2 text-slate-400">
                 <span className="text-xs font-medium truncate">{item.label}</span>
-                <Icon className="w-4 h-4 shrink-0 text-slate-500" />
+                <Icon className={`w-4 h-4 shrink-0 ${item.iconColor}`} />
               </div>
-              <div className={`font-mono text-2xl font-semibold tabular-nums ${item.accent}`}>
+              <div className={`font-display text-3xl font-semibold tabular-nums ${item.accent}`}>
                 {item.value}
               </div>
             </div>
@@ -176,7 +182,7 @@ export function OverviewView({
 
       {/* Daily Auto-Login & Live Batch Summary Bar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-6 p-5 rounded-xl bg-[#0B1120] border border-slate-800/80 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-6 p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <CalendarClock className="w-4 h-4 text-blue-400 shrink-0" />
@@ -211,7 +217,7 @@ export function OverviewView({
           )}
         </div>
 
-        <div className="lg:col-span-6 p-5 rounded-xl bg-[#0B1120] border border-slate-800/80 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-6 p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-display text-sm font-semibold text-white truncate">
               {t.scheduler.batchTitle}
@@ -228,10 +234,10 @@ export function OverviewView({
 
           {batchJob ? (
             <>
-              <div className="h-2 w-full rounded-full bg-[#060913] overflow-hidden border border-slate-800/80">
+              <div className="h-1.5 w-full rounded-full bg-[#070A11] overflow-hidden border border-white/[0.06]">
                 <div
                   style={{ width: `${batchPct}%` }}
-                  className="h-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-300"
+                  className="h-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-300"
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono tabular-nums">
@@ -268,9 +274,9 @@ export function OverviewView({
       </div>
 
       {/* Analytics + Recent Activity Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Session Distribution */}
-        <div className="lg:col-span-5 p-5 rounded-xl bg-[#0B1120] border border-slate-800/80 flex flex-col justify-between gap-5">
+        <div className="lg:col-span-5 p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] flex flex-col justify-between gap-5">
           <div className="space-y-4">
             <h2 className="font-display text-base font-semibold text-white">
               {t.overview.sessionDistribution}
@@ -289,7 +295,7 @@ export function OverviewView({
               </div>
             ) : (
               <>
-                <div className="h-3 w-full rounded-full overflow-hidden bg-slate-900 flex">
+                <div className="h-2.5 w-full rounded-full overflow-hidden bg-[#070A11] border border-white/[0.06] flex">
                   {connectedPct > 0 && (
                     <div
                       style={{ width: `${connectedPct}%` }}
@@ -311,12 +317,12 @@ export function OverviewView({
                   {disconnectedPct > 0 && (
                     <div
                       style={{ width: `${disconnectedPct}%` }}
-                      className="h-full bg-slate-700 transition-all duration-300"
+                      className="h-full bg-slate-700/80 transition-all duration-300"
                     />
                   )}
                 </div>
 
-                <div className="divide-y divide-slate-800/70">
+                <div className="divide-y divide-white/[0.06]">
                   {accounts.slice(0, 8).map((acc) => {
                     const live = sessions[acc.id];
                     const st = live?.status || acc.lastStatus || 'disconnected';
@@ -364,7 +370,7 @@ export function OverviewView({
         </div>
 
         {/* Recent Activity Feed */}
-        <div className="lg:col-span-7 p-5 rounded-xl bg-[#0B1120] border border-slate-800/80 flex flex-col gap-4">
+        <div className="lg:col-span-7 p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] flex flex-col gap-4">
           <div className="flex items-center justify-between gap-4">
             <h2 className="font-display text-base font-semibold text-white">
               {t.overview.recentActivity}
@@ -381,7 +387,7 @@ export function OverviewView({
           {activities.length === 0 ? (
             <div className="py-10 text-center text-sm text-slate-500">{t.common.noData}</div>
           ) : (
-            <div className="divide-y divide-slate-800/70">
+            <div className="divide-y divide-white/[0.06]">
               {activities.slice(0, 8).map((act) => (
                 <div key={act.id} className="py-3 flex items-start justify-between gap-4">
                   <div className="min-w-0 space-y-1">

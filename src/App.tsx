@@ -65,6 +65,7 @@ import {
 import { TRANSLATIONS } from './lib/i18n.ts';
 import type {
   ActivityLog,
+  AutomationSettings,
   BatchLoginJob,
   DashboardSection,
   EmaktabAccount,
@@ -102,8 +103,8 @@ class AppErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#060913] text-slate-100 flex items-center justify-center p-6">
-          <div className="max-w-md w-full p-6 rounded-2xl bg-[#0B1120] border border-rose-500/30 space-y-4">
+        <div className="min-h-screen bg-[#070A11] text-slate-100 flex items-center justify-center p-6">
+          <div className="max-w-md w-full p-6 rounded-2xl bg-[#0D121D] border border-rose-500/30 space-y-4">
             <h1 className="font-display text-lg font-semibold text-white">
               Application Recovery Required
             </h1>
@@ -174,6 +175,13 @@ function NexusWorkspace() {
     keepContextsOpen: false,
     lastRunDate: '',
     lastRunSummary: '',
+  });
+  const [automationSettings, setAutomationSettings] = useState<AutomationSettings>({
+    ownerId: '',
+    autoSolveCaptcha: true,
+    captchaMaxAttempts: 3,
+    autoRefreshCaptchaOnRetry: true,
+    autoBrowseGradesAfterLogin: true,
   });
   const [sessions, setSessions] = useState<Record<string, SessionSnapshot>>({});
   const [batchJob, setBatchJob] = useState<BatchLoginJob | null>(null);
@@ -283,6 +291,7 @@ function NexusWorkspace() {
     );
     const groqRef = doc(db, 'users', uid, 'settings', 'groq');
     const schedRef = doc(db, 'users', uid, 'settings', 'scheduler');
+    const autoRef = doc(db, 'users', uid, 'settings', 'automation');
     const qAct = query(
       collection(db, 'users', uid, 'activities'),
       where('ownerId', '==', uid),
@@ -300,20 +309,23 @@ function NexusWorkspace() {
     let accSnap;
     let groqSnap;
     let schedSnap;
+    let autoSnap;
     let actSnap;
     let runSnap;
     let vaultStatusRes: Response | null = null;
 
     try {
-      [snap, accSnap, groqSnap, schedSnap, actSnap, runSnap, vaultStatusRes] = await Promise.all([
-        wrapRead(() => getDoc(userRef), OperationType.GET, `users/${uid}`),
-        wrapRead(() => getDocs(qAcc), OperationType.LIST, `users/${uid}/accounts`),
-        wrapRead(() => getDoc(groqRef), OperationType.GET, `users/${uid}/settings/groq`),
-        wrapRead(() => getDoc(schedRef), OperationType.GET, `users/${uid}/settings/scheduler`),
-        wrapRead(() => getDocs(qAct), OperationType.LIST, `users/${uid}/activities`),
-        wrapRead(() => getDocs(qRuns), OperationType.LIST, `users/${uid}/executions`),
-        authFetch('/api/vault/status').catch(() => null),
-      ]);
+      [snap, accSnap, groqSnap, schedSnap, autoSnap, actSnap, runSnap, vaultStatusRes] =
+        await Promise.all([
+          wrapRead(() => getDoc(userRef), OperationType.GET, `users/${uid}`),
+          wrapRead(() => getDocs(qAcc), OperationType.LIST, `users/${uid}/accounts`),
+          wrapRead(() => getDoc(groqRef), OperationType.GET, `users/${uid}/settings/groq`),
+          wrapRead(() => getDoc(schedRef), OperationType.GET, `users/${uid}/settings/scheduler`),
+          wrapRead(() => getDoc(autoRef), OperationType.GET, `users/${uid}/settings/automation`),
+          wrapRead(() => getDocs(qAct), OperationType.LIST, `users/${uid}/activities`),
+          wrapRead(() => getDocs(qRuns), OperationType.LIST, `users/${uid}/executions`),
+          authFetch('/api/vault/status').catch(() => null),
+        ]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (msg.startsWith('__OFFLINE__:')) {
@@ -411,6 +423,31 @@ function NexusWorkspace() {
         keepContextsOpen: false,
         lastRunDate: '',
         lastRunSummary: '',
+      });
+    }
+
+    // 3c. Pro Automation & Auto-CAPTCHA settings
+    if (autoSnap.exists()) {
+      const d = autoSnap.data();
+      setAutomationSettings({
+        ownerId: uid,
+        autoSolveCaptcha: typeof d.autoSolveCaptcha === 'boolean' ? d.autoSolveCaptcha : true,
+        captchaMaxAttempts:
+          typeof d.captchaMaxAttempts === 'number'
+            ? Math.max(1, Math.min(5, Math.round(d.captchaMaxAttempts)))
+            : 3,
+        autoRefreshCaptchaOnRetry:
+          typeof d.autoRefreshCaptchaOnRetry === 'boolean' ? d.autoRefreshCaptchaOnRetry : true,
+        autoBrowseGradesAfterLogin:
+          typeof d.autoBrowseGradesAfterLogin === 'boolean' ? d.autoBrowseGradesAfterLogin : true,
+      });
+    } else {
+      setAutomationSettings({
+        ownerId: uid,
+        autoSolveCaptcha: true,
+        captchaMaxAttempts: 3,
+        autoRefreshCaptchaOnRetry: true,
+        autoBrowseGradesAfterLogin: true,
       });
     }
 
@@ -715,6 +752,20 @@ function NexusWorkspace() {
     }).catch(() => {});
   }, [firebaseUser, vaultUnlocked, schedulerSettings, accounts]);
 
+  // Sync Pro Automation & Auto-CAPTCHA settings to server memory whenever unlocked or changed
+  useEffect(() => {
+    if (!firebaseUser || !vaultUnlocked) return;
+    void authFetch('/api/automation/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        autoSolveCaptcha: automationSettings.autoSolveCaptcha,
+        captchaMaxAttempts: automationSettings.captchaMaxAttempts,
+        autoRefreshCaptchaOnRetry: automationSettings.autoRefreshCaptchaOnRetry,
+        autoBrowseGradesAfterLogin: automationSettings.autoBrowseGradesAfterLogin,
+      }),
+    }).catch(() => {});
+  }, [firebaseUser, vaultUnlocked, automationSettings]);
+
   // Real-time SSE stream via fetch ReadableStream with Bearer Auth
   useEffect(() => {
     if (!firebaseUser || !vaultUnlocked) return;
@@ -987,7 +1038,7 @@ function NexusWorkspace() {
     };
   }, [firebaseUser, vaultUnlocked, showToast, recordAudit, t.securitySettings.vaultLockedBanner, t.scheduler.title, t.statuses.connected]);
 
-  // Fallback snapshot sync while waiting for initial browser frame (e.g., if proxy buffers SSE)
+  // Fallback snapshot sync while active or waiting for initial browser frame (e.g., if proxy buffers SSE)
   const selectedLiveSession = selectedBrowserAccountId
     ? sessions[selectedBrowserAccountId]
     : undefined;
@@ -997,8 +1048,7 @@ function NexusWorkspace() {
       (section === 'live_browser' || splitDockOpen) &&
       selectedLiveSession &&
       (selectedLiveSession.status === 'connecting' ||
-        selectedLiveSession.status === 'requires_action') &&
-      !selectedLiveSession.frameDataUrl,
+        (selectedLiveSession.status === 'requires_action' && !selectedLiveSession.frameDataUrl)),
   );
 
   useEffect(() => {
@@ -1026,7 +1076,7 @@ function NexusWorkspace() {
 
     const timer = setInterval(() => {
       void syncSnapshots();
-    }, 2500);
+    }, 1100);
     return () => {
       cancelled = true;
       clearInterval(timer);
@@ -1540,7 +1590,11 @@ function NexusWorkspace() {
         encryptionIv: activeIv,
         encryptionTag: activeTag,
         ephemeralPassword,
-        visitFeedAfterLogin: schedulerSettings.visitFeedAfterLogin,
+        visitFeedAfterLogin:
+          schedulerSettings.visitFeedAfterLogin && automationSettings.autoBrowseGradesAfterLogin,
+        autoSolveCaptcha: automationSettings.autoSolveCaptcha,
+        captchaMaxAttempts: automationSettings.captchaMaxAttempts,
+        autoRefreshCaptchaOnRetry: automationSettings.autoRefreshCaptchaOnRetry,
       }),
     });
     const data = await readJsonSafe<{ session: SessionSnapshot; error?: string }>(res);
@@ -1811,7 +1865,8 @@ function NexusWorkspace() {
             encryptionIv: a.encryptionIv,
             encryptionTag: a.encryptionTag,
           })),
-          visitFeedAfterLogin: schedulerSettings.visitFeedAfterLogin,
+          visitFeedAfterLogin:
+            schedulerSettings.visitFeedAfterLogin && automationSettings.autoBrowseGradesAfterLogin,
           keepContextsOpen: schedulerSettings.keepContextsOpen,
         }),
       });
@@ -1965,8 +2020,46 @@ function NexusWorkspace() {
   };
 
   // ============================================================================
-  // API Settings & Security Settings Handlers
+  // API Settings, Automation & Security Settings Handlers
   // ============================================================================
+  const handleSaveAutomationSettings = async (next: AutomationSettings) => {
+    if (!firebaseUser) return;
+    const cleanNext: AutomationSettings = {
+      ownerId: firebaseUser.uid,
+      autoSolveCaptcha: Boolean(next.autoSolveCaptcha),
+      captchaMaxAttempts: Math.max(1, Math.min(5, Math.round(next.captchaMaxAttempts || 3))),
+      autoRefreshCaptchaOnRetry: Boolean(next.autoRefreshCaptchaOnRetry),
+      autoBrowseGradesAfterLogin: Boolean(next.autoBrowseGradesAfterLogin),
+    };
+
+    try {
+      await setDoc(doc(db, 'users', firebaseUser.uid, 'settings', 'automation'), {
+        ...cleanNext,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(
+        err,
+        OperationType.WRITE,
+        `users/${firebaseUser.uid}/settings/automation`,
+      );
+    }
+
+    setAutomationSettings(cleanNext);
+    await authFetch('/api/automation/settings', {
+      method: 'POST',
+      body: JSON.stringify(cleanNext),
+    }).catch(() => {});
+
+    await recordAudit(firebaseUser.uid, {
+      category: 'security',
+      action: 'Automation Settings Updated',
+      details: `Auto-CAPTCHA: ${cleanNext.autoSolveCaptcha ? 'ON' : 'OFF'} · ${cleanNext.captchaMaxAttempts}x retries`,
+      status: 'success',
+    });
+    showToast('success', t.automationSettings.savedToast);
+  };
+
   const handleSaveGroqSettings = async (input: { apiKey?: string; selectedModel: string }) => {
     if (!firebaseUser) return;
     const res = await authFetch('/api/groq/save', {
@@ -2200,6 +2293,15 @@ function NexusWorkspace() {
     const res = await authFetch(`/api/sessions/${id}/reload`, { method: 'POST' });
     if (res.status === 404) {
       await handleSessionNotFound(id);
+      return;
+    }
+    const payload = await readJsonSafe<{ session?: SessionSnapshot; error?: string }>(res);
+    if (!res.ok) {
+      showToast('error', payload.error || t.statuses.error);
+      return;
+    }
+    if (payload.session) {
+      setSessions((prev) => ({ ...prev, [id]: payload.session! }));
     }
   };
 
@@ -2312,9 +2414,46 @@ function NexusWorkspace() {
       await handleSessionNotFound(id);
       return;
     }
+    const data = await readJsonSafe<{ session?: SessionSnapshot; error?: string }>(res);
     if (!res.ok) {
-      const err = await readJsonSafe<{ error?: string }>(res);
-      showToast('error', err.error || t.statuses.error);
+      showToast('error', data.error || t.statuses.error);
+      return;
+    }
+    if (data.session) {
+      setSessions((prev) => ({ ...prev, [id]: data.session! }));
+    }
+  };
+
+  const handlePauseSession = async (id: string) => {
+    const res = await authFetch(`/api/sessions/${id}/pause`, { method: 'POST' });
+    const data = await readJsonSafe<{ session?: SessionSnapshot }>(res);
+    if (res.ok && data.session) {
+      setSessions((prev) => ({ ...prev, [id]: data.session! }));
+    }
+  };
+
+  const handleResumeSession = async (id: string) => {
+    const res = await authFetch(`/api/sessions/${id}/resume`, { method: 'POST' });
+    const data = await readJsonSafe<{ session?: SessionSnapshot }>(res);
+    if (res.ok && data.session) {
+      setSessions((prev) => ({ ...prev, [id]: data.session! }));
+    }
+  };
+
+  const handleBatchControl = async (action: 'pause' | 'resume' | 'stop') => {
+    const res = await authFetch(`/api/batch/${action}`, { method: 'POST' });
+    const data = await readJsonSafe<{ job?: BatchLoginJob }>(res);
+    if (res.ok && data.job) {
+      setBatchJob(data.job);
+    }
+  };
+
+  const handleRunControl = async (runId: string, action: 'pause' | 'resume' | 'stop') => {
+    const res = await authFetch(`/api/ai/runs/${runId}/${action}`, { method: 'POST' });
+    const data = await readJsonSafe<{ run?: ExecutionRunState }>(res);
+    if (res.ok && data.run) {
+      const updated = data.run;
+      setRuns((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
     }
   };
 
@@ -2353,30 +2492,47 @@ function NexusWorkspace() {
     id: DashboardSection;
     label: string;
     icon: typeof LayoutDashboard;
+    group: 'operations' | 'config';
   }> = [
-    { id: 'overview', label: t.nav.overview, icon: LayoutDashboard },
-    { id: 'accounts', label: t.nav.accounts, icon: Users },
-    { id: 'live_browser', label: t.nav.liveBrowser, icon: Globe },
-    { id: 'ai_assistant', label: t.nav.aiAssistant, icon: Bot },
-    { id: 'execution_center', label: t.nav.executionCenter, icon: Sparkles },
-    { id: 'activity_history', label: t.nav.activityHistory, icon: Activity },
-    { id: 'api_settings', label: t.nav.apiSettings, icon: KeyRound },
-    { id: 'security_settings', label: t.nav.securitySettings, icon: Shield },
+    { id: 'overview', label: t.nav.overview, icon: LayoutDashboard, group: 'operations' },
+    { id: 'accounts', label: t.nav.accounts, icon: Users, group: 'operations' },
+    { id: 'live_browser', label: t.nav.liveBrowser, icon: Globe, group: 'operations' },
+    { id: 'ai_assistant', label: t.nav.aiAssistant, icon: Bot, group: 'operations' },
+    { id: 'execution_center', label: t.nav.executionCenter, icon: Sparkles, group: 'operations' },
+    { id: 'activity_history', label: t.nav.activityHistory, icon: Activity, group: 'config' },
+    { id: 'api_settings', label: t.nav.apiSettings, icon: KeyRound, group: 'config' },
+    { id: 'security_settings', label: t.nav.securitySettings, icon: Shield, group: 'config' },
   ];
 
   const activeNavLabel = navItems.find((n) => n.id === section)?.label || t.nav.overview;
+  const activeSessionsCount = Object.values(sessions).filter(
+    (s) => s.status === 'connected' || s.status === 'connecting' || s.status === 'requires_action',
+  ).length;
 
   return (
-    <div className="min-h-screen bg-[#060913] text-slate-100 flex">
-      {/* Sidebar (Desktop 256px + Mobile Slide-over) */}
+    <div className="min-h-screen bg-[#070A11] text-slate-100 flex">
+      {/* Mobile Sidebar Backdrop */}
+      {mobileNavOpen && (
+        <div
+          onClick={() => setMobileNavOpen(false)}
+          className="fixed inset-0 z-30 bg-black/65 backdrop-blur-xs lg:hidden"
+        />
+      )}
+
+      {/* Sticky Full-Height Sidebar (252px Desktop + Mobile Slide-over) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#0B1120] border-r border-slate-800/80 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-[252px] shrink-0 bg-[#0B101B] border-r border-white/[0.07] flex flex-col transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="px-5 py-4 border-b border-slate-800/80 flex items-center justify-between gap-2">
-          <div className="font-display text-base font-bold tracking-tight text-white whitespace-nowrap">
-            {t.brandName}
+        <div className="h-14 px-4 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center shadow-[0_0_16px_rgba(59,130,246,0.35)] shrink-0">
+              <Shield className="w-3.5 h-3.5 text-white" />
+            </div>
+            <span className="font-display text-sm font-bold tracking-tight text-white truncate">
+              {t.brandName}
+            </span>
           </div>
           <button
             type="button"
@@ -2387,51 +2543,75 @@ function NexusWorkspace() {
           </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setSection(item.id);
-                  setMobileNavOpen(false);
-                }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  active
-                    ? item.id === 'ai_assistant' || item.id === 'execution_center'
-                      ? 'bg-violet-600/20 text-violet-200 border border-violet-500/30'
-                      : 'bg-blue-600/20 text-blue-200 border border-blue-500/30'
-                    : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/60 border border-transparent'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
+        <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
+          {(['operations', 'config'] as const).map((grp) => (
+            <div key={grp} className="space-y-1">
+              {grp === 'config' && <div className="mx-2 mb-2 border-t border-white/[0.06]" />}
+              {navItems
+                .filter((item) => item.group === grp)
+                .map((item) => {
+                  const Icon = item.icon;
+                  const active = section === item.id;
+                  const isAiTab =
+                    item.id === 'ai_assistant' || item.id === 'execution_center';
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setSection(item.id);
+                        setMobileNavOpen(false);
+                      }}
+                      className={`group relative w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                        active
+                          ? isAiTab
+                            ? 'bg-violet-500/12 text-violet-200 border border-violet-500/25'
+                            : 'bg-blue-500/12 text-blue-200 border border-blue-500/25'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04] border border-transparent'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 transition-colors ${
+                            active
+                              ? isAiTab
+                                ? 'text-violet-400'
+                                : 'text-blue-400'
+                              : 'text-slate-500 group-hover:text-slate-300'
+                          }`}
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {item.id === 'live_browser' && activeSessionsCount > 0 && (
+                        <span className="font-mono text-[10px] text-emerald-400 tabular-nums shrink-0">
+                          {activeSessionsCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+            </div>
+          ))}
         </nav>
 
-        <div className="p-4 border-t border-slate-800/80 space-y-2">
-          <div className="text-[11px] text-slate-400 truncate font-medium">
+        <div className="p-3.5 border-t border-white/[0.07] space-y-2 shrink-0 bg-[#090D16]">
+          <div className="px-1 text-[11px] text-slate-400 truncate font-medium">
             {formatAccountHandle(firebaseUser.email) || firebaseUser.displayName}
           </div>
           <button
             type="button"
             onClick={() => void handleLockVault()}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
           >
-            <Lock className="w-3.5 h-3.5 text-amber-400" />
-            <span>{t.auth.lockVaultBtn}</span>
+            <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="truncate">{t.auth.lockVaultBtn}</span>
           </button>
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-[#060913] hover:bg-rose-500/10 border border-slate-800 hover:border-rose-500/35 text-xs font-medium text-slate-300 hover:text-rose-200 transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-transparent hover:bg-rose-500/10 border border-white/[0.06] hover:border-rose-500/30 text-xs font-medium text-slate-400 hover:text-rose-200 transition-colors cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5 text-rose-400" />
+            <LogOut className="w-3.5 h-3.5 text-rose-400 shrink-0" />
             <span className="truncate">{t.auth.signOutAndSwitch}</span>
           </button>
         </div>
@@ -2439,14 +2619,14 @@ function NexusWorkspace() {
 
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean 3-Zone Top Bar */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 px-6 py-3.5 border-b border-slate-800/80 bg-[#060913]/90 backdrop-blur-md">
+        {/* Sticky 3-Zone Top Bar */}
+        <header className="sticky top-0 z-30 h-14 flex items-center justify-between gap-4 px-5 sm:px-6 border-b border-white/[0.07] bg-[#070A11]/85 backdrop-blur-md">
           {/* Zone 1: Mobile Menu + Breadcrumb */}
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 cursor-pointer"
+              className="lg:hidden p-2 rounded-lg bg-[#0D121D] border border-white/[0.08] text-slate-300 cursor-pointer"
             >
               <Menu className="w-4 h-4" />
             </button>
@@ -2460,7 +2640,7 @@ function NexusWorkspace() {
           </div>
 
           {/* Zone 2: Trilingual Switcher */}
-          <div className="flex items-center gap-1 p-1 bg-[#0B1120] border border-slate-800 rounded-lg shrink-0">
+          <div className="flex items-center gap-1 p-1 bg-[#0D121D] border border-white/[0.08] rounded-lg shrink-0">
             {(['uz', 'en', 'ru'] as Language[]).map((lang) => (
               <button
                 key={lang}
@@ -2477,15 +2657,15 @@ function NexusWorkspace() {
             ))}
           </div>
 
-          {/* Zone 3: 1 Primary Action (Split Live Dock Toggle) */}
+          {/* Zone 3: Split Live Dock Toggle */}
           <div className="shrink-0">
             <button
               type="button"
               onClick={() => setSplitDockOpen((v) => !v)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 splitDockOpen
                   ? 'bg-violet-600 text-white'
-                  : 'bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-200'
+                  : 'bg-[#0D121D] hover:bg-white/[0.06] border border-white/[0.08] text-slate-200'
               }`}
             >
               <Columns2 className="w-3.5 h-3.5" />
@@ -2498,7 +2678,7 @@ function NexusWorkspace() {
 
         {/* Toast Feedback */}
         {toast && (
-          <div className="px-6 pt-4">
+          <div className="px-5 sm:px-6 pt-4 max-w-[1440px] w-full mx-auto">
             <div
               className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-4 ${
                 toast.type === 'error'
@@ -2521,7 +2701,7 @@ function NexusWorkspace() {
         )}
 
         {/* Viewport Content */}
-        <main className="flex-1 p-6 max-w-[1440px] w-full mx-auto space-y-8">
+        <main className="flex-1 p-5 sm:p-6 max-w-[1440px] w-full mx-auto space-y-8">
           {section === 'overview' && (
             <OverviewView
               t={t}
@@ -2569,22 +2749,12 @@ function NexusWorkspace() {
               batchJob={batchJob}
               autoFollowBatch={autoFollowBatch}
               onToggleAutoFollow={setAutoFollowBatch}
-              onPauseBatch={async () => {
-                await authFetch('/api/batch/pause', { method: 'POST' });
-              }}
-              onResumeBatch={async () => {
-                await authFetch('/api/batch/resume', { method: 'POST' });
-              }}
-              onStopBatch={async () => {
-                await authFetch('/api/batch/stop', { method: 'POST' });
-              }}
+              onPauseBatch={() => handleBatchControl('pause')}
+              onResumeBatch={() => handleBatchControl('resume')}
+              onStopBatch={() => handleBatchControl('stop')}
               onStartSession={(acc) => handleConnectAccount(acc)}
-              onPauseSession={async (id) => {
-                await authFetch(`/api/sessions/${id}/pause`, { method: 'POST' });
-              }}
-              onResumeSession={async (id) => {
-                await authFetch(`/api/sessions/${id}/resume`, { method: 'POST' });
-              }}
+              onPauseSession={handlePauseSession}
+              onResumeSession={handleResumeSession}
               onStopSession={async (id) => {
                 const acc = accounts.find((a) => a.id === id);
                 if (acc) await handleDisconnectAccount(acc);
@@ -2593,6 +2763,8 @@ function NexusWorkspace() {
               onBrowseGrades={handleBrowseGrades}
               onInspectLogin={handleInspectLogin}
               onSolveCaptcha={handleSolveCaptcha}
+              autoSolveCaptcha={automationSettings.autoSolveCaptcha}
+              onOpenAutomationSettings={() => setSection('api_settings')}
               onInteract={handleInteractSession}
             />
           )}
@@ -2620,15 +2792,9 @@ function NexusWorkspace() {
                 null
               }
               onConfirmRun={handleConfirmRun}
-              onPauseRun={async (runId) => {
-                await authFetch(`/api/ai/runs/${runId}/pause`, { method: 'POST' });
-              }}
-              onResumeRun={async (runId) => {
-                await authFetch(`/api/ai/runs/${runId}/resume`, { method: 'POST' });
-              }}
-              onStopRun={async (runId) => {
-                await authFetch(`/api/ai/runs/${runId}/stop`, { method: 'POST' });
-              }}
+              onPauseRun={(runId) => handleRunControl(runId, 'pause')}
+              onResumeRun={(runId) => handleRunControl(runId, 'resume')}
+              onStopRun={(runId) => handleRunControl(runId, 'stop')}
             />
           )}
 
@@ -2640,15 +2806,9 @@ function NexusWorkspace() {
               onSelectRun={setSelectedRunId}
               sessions={sessions}
               onConfirmRun={handleConfirmRun}
-              onPauseRun={async (runId) => {
-                await authFetch(`/api/ai/runs/${runId}/pause`, { method: 'POST' });
-              }}
-              onResumeRun={async (runId) => {
-                await authFetch(`/api/ai/runs/${runId}/resume`, { method: 'POST' });
-              }}
-              onStopRun={async (runId) => {
-                await authFetch(`/api/ai/runs/${runId}/stop`, { method: 'POST' });
-              }}
+              onPauseRun={(runId) => handleRunControl(runId, 'pause')}
+              onResumeRun={(runId) => handleRunControl(runId, 'resume')}
+              onStopRun={(runId) => handleRunControl(runId, 'stop')}
             />
           )}
 
@@ -2664,8 +2824,10 @@ function NexusWorkspace() {
             <ApiSettingsView
               t={t}
               groqSettings={groqSettings}
+              automationSettings={automationSettings}
               hasGroqKeyInSession={hasGroqKeyInSession}
               hasBuiltInAi={hasBuiltInAi}
+              onSaveAutomationSettings={handleSaveAutomationSettings}
               onSaveGroqSettings={handleSaveGroqSettings}
               onTestGroqConnection={handleTestGroqConnection}
             />
@@ -2675,6 +2837,9 @@ function NexusWorkspace() {
             <SecuritySettingsView
               t={t}
               sessionTimeoutMinutes={profile?.sessionTimeoutMinutes || 30}
+              automationSettings={automationSettings}
+              onSaveAutomationSettings={handleSaveAutomationSettings}
+              onOpenApiSettings={() => setSection('api_settings')}
               onUpdateTimeout={handleUpdateTimeout}
               onChangePassphrase={handleChangePassphrase}
               onLockVault={handleLockVault}
@@ -2684,7 +2849,7 @@ function NexusWorkspace() {
 
           {/* Optional Dual-Window Split Dock: LIVE BROWSER ACTIVITY + AI EXECUTION CENTER */}
           {splitDockOpen && (
-            <section className="pt-6 border-t border-slate-800/90 grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <section className="pt-6 border-t border-white/[0.07] grid grid-cols-1 xl:grid-cols-2 gap-6">
               <LiveBrowserWindow
                 t={t}
                 accounts={accounts}
@@ -2694,22 +2859,12 @@ function NexusWorkspace() {
                 batchJob={batchJob}
                 autoFollowBatch={autoFollowBatch}
                 onToggleAutoFollow={setAutoFollowBatch}
-                onPauseBatch={async () => {
-                  await authFetch('/api/batch/pause', { method: 'POST' });
-                }}
-                onResumeBatch={async () => {
-                  await authFetch('/api/batch/resume', { method: 'POST' });
-                }}
-                onStopBatch={async () => {
-                  await authFetch('/api/batch/stop', { method: 'POST' });
-                }}
+                onPauseBatch={() => handleBatchControl('pause')}
+                onResumeBatch={() => handleBatchControl('resume')}
+                onStopBatch={() => handleBatchControl('stop')}
                 onStartSession={(acc) => handleConnectAccount(acc)}
-                onPauseSession={async (id) => {
-                  await authFetch(`/api/sessions/${id}/pause`, { method: 'POST' });
-                }}
-                onResumeSession={async (id) => {
-                  await authFetch(`/api/sessions/${id}/resume`, { method: 'POST' });
-                }}
+                onPauseSession={handlePauseSession}
+                onResumeSession={handleResumeSession}
                 onStopSession={async (id) => {
                   const acc = accounts.find((a) => a.id === id);
                   if (acc) await handleDisconnectAccount(acc);
@@ -2718,6 +2873,8 @@ function NexusWorkspace() {
                 onBrowseGrades={handleBrowseGrades}
                 onInspectLogin={handleInspectLogin}
                 onSolveCaptcha={handleSolveCaptcha}
+                autoSolveCaptcha={automationSettings.autoSolveCaptcha}
+                onOpenAutomationSettings={() => setSection('api_settings')}
                 onInteract={handleInteractSession}
                 compact
               />
@@ -2728,15 +2885,9 @@ function NexusWorkspace() {
                 onSelectRun={setSelectedRunId}
                 sessions={sessions}
                 onConfirmRun={handleConfirmRun}
-                onPauseRun={async (runId) => {
-                  await authFetch(`/api/ai/runs/${runId}/pause`, { method: 'POST' });
-                }}
-                onResumeRun={async (runId) => {
-                  await authFetch(`/api/ai/runs/${runId}/resume`, { method: 'POST' });
-                }}
-                onStopRun={async (runId) => {
-                  await authFetch(`/api/ai/runs/${runId}/stop`, { method: 'POST' });
-                }}
+                onPauseRun={(runId) => handleRunControl(runId, 'pause')}
+                onResumeRun={(runId) => handleRunControl(runId, 'resume')}
+                onStopRun={(runId) => handleRunControl(runId, 'stop')}
                 compact
               />
             </section>
