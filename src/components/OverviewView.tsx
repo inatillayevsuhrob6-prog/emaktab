@@ -9,6 +9,7 @@ import {
   Smartphone,
   Users,
   WifiOff,
+  Zap,
 } from 'lucide-react';
 import type {
   ActivityLog,
@@ -21,6 +22,7 @@ import type {
 } from '../types/nexus.ts';
 import type { Translations } from '../lib/i18n.ts';
 import { StatusIndicator } from './StatusIndicator.tsx';
+import { SpeedSelector } from './SpeedSelector.tsx';
 
 interface OverviewViewProps {
   t: Translations;
@@ -30,6 +32,8 @@ interface OverviewViewProps {
   activities: ActivityLog[];
   schedulerSettings: SchedulerSettings;
   batchJob: BatchLoginJob | null;
+  speedMultiplier: number;
+  onChangeSpeed: (speed: number) => void;
   onNavigate: (section: DashboardSection) => void;
   onConnectAll: () => Promise<void>;
   connectingAll: boolean;
@@ -43,6 +47,8 @@ export function OverviewView({
   activities,
   schedulerSettings,
   batchJob,
+  speedMultiplier,
+  onChangeSpeed,
   onNavigate,
   onConnectAll,
   connectingAll,
@@ -77,36 +83,41 @@ export function OverviewView({
     {
       label: t.overview.totalAccounts,
       value: totalAccounts,
-      accent: 'text-slate-100',
-      iconColor: 'text-slate-400',
+      accent: 'text-white',
+      iconColor: 'text-slate-300',
+      iconBg: 'bg-white/[0.04] border-white/[0.08]',
       icon: Users,
     },
     {
       label: t.overview.connectedAccounts,
       value: connectedCount,
       accent: 'text-emerald-400',
-      iconColor: 'text-emerald-400/80',
+      iconColor: 'text-emerald-400',
+      iconBg: 'bg-emerald-500/12 border-emerald-500/25',
       icon: CheckCircle2,
     },
     {
       label: t.overview.disconnectedAccounts,
       value: disconnectedCount,
       accent: 'text-slate-300',
-      iconColor: 'text-slate-500',
+      iconColor: 'text-slate-400',
+      iconBg: 'bg-white/[0.03] border-white/[0.07]',
       icon: WifiOff,
     },
     {
       label: t.overview.activeOperations,
       value: activeOps,
       accent: 'text-blue-400',
-      iconColor: 'text-blue-400/80',
+      iconColor: 'text-blue-400',
+      iconBg: 'bg-blue-500/12 border-blue-500/25',
       icon: Activity,
     },
     {
       label: t.overview.completedOperations,
       value: completedOps,
       accent: 'text-violet-400',
-      iconColor: 'text-violet-400/80',
+      iconColor: 'text-violet-400',
+      iconBg: 'bg-violet-500/12 border-violet-500/25',
       icon: Bot,
     },
   ];
@@ -122,7 +133,7 @@ export function OverviewView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-white tracking-tight">
             {t.overview.title}
@@ -131,11 +142,17 @@ export function OverviewView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <SpeedSelector
+            t={t}
+            speedMultiplier={speedMultiplier}
+            onChangeSpeed={onChangeSpeed}
+            disabled={connectingAll || batchJob?.status === 'running'}
+          />
           <button
             type="button"
             disabled={connectingAll || batchJob?.status === 'running' || accounts.length === 0}
             onClick={() => void onConnectAll()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl nexus-btn-primary disabled:opacity-50 text-xs font-semibold text-white transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Play className="w-3.5 h-3.5" />
             <span>{t.overview.quickConnectAll}</span>
@@ -143,7 +160,7 @@ export function OverviewView({
           <button
             type="button"
             onClick={() => onNavigate('live_browser')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0D121D] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl nexus-btn-ghost text-xs font-medium text-slate-200 transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Globe className="w-3.5 h-3.5 text-blue-400" />
             <span>{t.overview.openLiveWindow}</span>
@@ -151,7 +168,7 @@ export function OverviewView({
           <button
             type="button"
             onClick={() => onNavigate('ai_assistant')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0D121D] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl nexus-btn-ghost text-xs font-medium text-slate-200 transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Bot className="w-3.5 h-3.5 text-violet-400" />
             <span>{t.overview.openAiConsole}</span>
@@ -166,13 +183,17 @@ export function OverviewView({
           return (
             <div
               key={item.label}
-              className="p-4 rounded-2xl bg-[#0D121D] border border-white/[0.07] hover:border-white/[0.12] transition-colors flex flex-col justify-between gap-3"
+              className="p-4 rounded-2xl nexus-panel hover:border-white/[0.14] transition-colors flex flex-col justify-between gap-3.5"
             >
-              <div className="flex items-center justify-between gap-2 text-slate-400">
-                <span className="text-xs font-medium truncate">{item.label}</span>
-                <Icon className={`w-4 h-4 shrink-0 ${item.iconColor}`} />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-400 truncate">{item.label}</span>
+                <div
+                  className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${item.iconBg}`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${item.iconColor}`} />
+                </div>
               </div>
-              <div className={`font-display text-3xl font-semibold tabular-nums ${item.accent}`}>
+              <div className={`font-display text-3xl font-bold tabular-nums tracking-tight ${item.accent}`}>
                 {item.value}
               </div>
             </div>
@@ -182,10 +203,12 @@ export function OverviewView({
 
       {/* Daily Auto-Login & Live Batch Summary Bar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-6 p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] flex flex-col justify-between gap-3">
+        <div className="lg:col-span-6 p-5 rounded-2xl nexus-panel flex flex-col justify-between gap-3.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <CalendarClock className="w-4 h-4 text-blue-400 shrink-0" />
+              <div className="w-8 h-8 rounded-lg bg-blue-500/12 border border-blue-500/25 flex items-center justify-center shrink-0">
+                <CalendarClock className="w-4 h-4 text-blue-400" />
+              </div>
               <h2 className="font-display text-sm font-semibold text-white truncate">
                 {t.scheduler.title}
               </h2>
@@ -217,11 +240,19 @@ export function OverviewView({
           )}
         </div>
 
-        <div className="lg:col-span-6 p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] flex flex-col justify-between gap-3">
+        <div className="lg:col-span-6 p-5 rounded-2xl nexus-panel flex flex-col justify-between gap-3.5">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-display text-sm font-semibold text-white truncate">
-              {t.scheduler.batchTitle}
-            </h2>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center shrink-0">
+                <Zap className="w-4 h-4 text-emerald-400" />
+              </div>
+              <h2 className="font-display text-sm font-semibold text-white truncate">
+                {t.scheduler.batchTitle}
+              </h2>
+              <span className="px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] font-mono text-[10px] font-semibold text-blue-300 tabular-nums">
+                {batchJob?.speedMultiplier || speedMultiplier}x
+              </span>
+            </div>
             {batchJob ? (
               <StatusIndicator
                 status={batchJob.status}
@@ -234,7 +265,7 @@ export function OverviewView({
 
           {batchJob ? (
             <>
-              <div className="h-1.5 w-full rounded-full bg-[#070A11] overflow-hidden border border-white/[0.06]">
+              <div className="h-2 w-full rounded-full bg-[#060910] overflow-hidden border border-white/[0.07]">
                 <div
                   style={{ width: `${batchPct}%` }}
                   className="h-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-300"
@@ -244,6 +275,9 @@ export function OverviewView({
                 <span className="text-slate-300">
                   {batchJob.completed}/{batchJob.total} ({batchPct}%) · {t.scheduler.succeededLabel}:{' '}
                   {batchJob.succeeded}
+                  {typeof batchJob.elapsedMs === 'number' && batchJob.elapsedMs > 0
+                    ? ` · ${(batchJob.elapsedMs / 1000).toFixed(1)}s`
+                    : ''}
                 </span>
                 <button
                   type="button"
@@ -276,7 +310,7 @@ export function OverviewView({
       {/* Analytics + Recent Activity Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Session Distribution */}
-        <div className="lg:col-span-5 p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] flex flex-col justify-between gap-5">
+        <div className="lg:col-span-5 p-5 rounded-2xl nexus-panel flex flex-col justify-between gap-5">
           <div className="space-y-4">
             <h2 className="font-display text-base font-semibold text-white">
               {t.overview.sessionDistribution}
@@ -288,14 +322,14 @@ export function OverviewView({
                 <button
                   type="button"
                   onClick={() => onNavigate('accounts')}
-                  className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl nexus-btn-primary text-xs font-medium text-white transition-colors cursor-pointer"
                 >
                   {t.accounts.addAccount}
                 </button>
               </div>
             ) : (
               <>
-                <div className="h-2.5 w-full rounded-full overflow-hidden bg-[#070A11] border border-white/[0.06] flex">
+                <div className="h-2.5 w-full rounded-full overflow-hidden bg-[#060910] border border-white/[0.07] flex">
                   {connectedPct > 0 && (
                     <div
                       style={{ width: `${connectedPct}%` }}
@@ -370,7 +404,7 @@ export function OverviewView({
         </div>
 
         {/* Recent Activity Feed */}
-        <div className="lg:col-span-7 p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] flex flex-col gap-4">
+        <div className="lg:col-span-7 p-5 rounded-2xl nexus-panel flex flex-col gap-4">
           <div className="flex items-center justify-between gap-4">
             <h2 className="font-display text-base font-semibold text-white">
               {t.overview.recentActivity}

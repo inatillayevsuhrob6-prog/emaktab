@@ -358,7 +358,7 @@
     },
     "AutomationSettings": {
       "title": "AutomationSettings",
-      "description": "User preferences for AI automatic CAPTCHA verification and pro browser automation.",
+      "description": "User preferences for AI automatic CAPTCHA verification, 1x-5x execution speed multiplier, and pro browser automation.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -371,6 +371,7 @@
         "captchaMaxAttempts": { "type": "number" },
         "autoRefreshCaptchaOnRetry": { "type": "boolean" },
         "autoBrowseGradesAfterLogin": { "type": "boolean" },
+        "speedMultiplier": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [

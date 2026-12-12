@@ -9,7 +9,7 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #070A11;
+    background-color: #060910;
     color: #F1F5F9;
     color-scheme: dark;
     -webkit-font-smoothing: antialiased;
@@ -17,12 +17,13 @@
   }
 
   body {
-    background-color: #070A11;
-    background-image: radial-gradient(
-      ellipse 75% 40% at 50% -12%,
-      rgba(59, 130, 246, 0.07),
-      transparent 70%
-    );
+    background-color: #060910;
+    background-image:
+      radial-gradient(ellipse 80% 42% at 50% -10%, rgba(59, 130, 246, 0.11), transparent 68%),
+      radial-gradient(ellipse 45% 28% at 88% 8%, rgba(16, 185, 129, 0.045), transparent 65%),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+      linear-gradient(to right, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 56px 56px, 56px 56px;
     background-attachment: fixed;
   }
 
@@ -36,13 +37,52 @@
   }
 
   *:focus-visible {
-    outline: 2px solid rgba(59, 130, 246, 0.65);
+    outline: 2px solid rgba(59, 130, 246, 0.7);
     outline-offset: 2px;
   }
 
   ::selection {
     background-color: rgba(59, 130, 246, 0.35);
     color: #FFFFFF;
+  }
+}
+
+@layer components {
+  .nexus-panel {
+    background: linear-gradient(180deg, rgba(16, 22, 36, 0.96) 0%, rgba(11, 16, 27, 0.98) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
+      0 20px 44px -26px rgba(0, 0, 0, 0.85);
+  }
+
+  .nexus-panel-inset {
+    background-color: #070A12;
+    border: 1px solid rgba(255, 255, 255, 0.065);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  }
+
+  .nexus-btn-primary {
+    background: linear-gradient(180deg, #3B82F6 0%, #2563EB 100%);
+    border: 1px solid rgba(96, 165, 250, 0.4);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
+      0 6px 18px -6px rgba(37, 99, 235, 0.65);
+  }
+
+  .nexus-btn-primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, #60A5FA 0%, #3B82F6 100%);
+  }
+
+  .nexus-btn-ghost {
+    background-color: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.085);
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+  }
+
+  .nexus-btn-ghost:hover:not(:disabled) {
+    background-color: rgba(255, 255, 255, 0.075);
+    border-color: rgba(255, 255, 255, 0.16);
   }
 }
 
@@ -53,16 +93,16 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(13, 18, 29, 0.45);
+  background: rgba(11, 16, 27, 0.5);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.18);
+  background: rgba(148, 163, 184, 0.2);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.34);
+  background: rgba(148, 163, 184, 0.36);
 }
 
 @keyframes click-ripple {

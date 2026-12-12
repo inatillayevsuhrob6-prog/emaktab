@@ -80,8 +80,28 @@ interface ManagedSession {
   timeline: TimelineEntry[];
   captureTimer: ReturnType<typeof setInterval> | null;
   capturing: boolean;
+  speedMultiplier: number;
   tempPassword?: string;
   solvingCaptchaPromise: Promise<boolean> | null;
+}
+
+function normalizeSpeed(speed?: number): number {
+  return Math.max(1, Math.min(5, Math.round(speed ?? 3)));
+}
+
+function scaledWait(baseMs: number, speed: number, minMs = 25): number {
+  return Math.max(minMs, Math.round(baseMs / normalizeSpeed(speed)));
+}
+
+function frameIntervalMs(speed: number): number {
+  return Math.max(220, Math.round(850 / normalizeSpeed(speed)));
+}
+
+function scaledJpegQuality(speed: number): number {
+  const s = normalizeSpeed(speed);
+  if (s >= 5) return 34;
+  if (s === 4) return 38;
+  return 42;
 }
 
 export interface PageInspectionResult {
@@ -357,7 +377,7 @@ class BrowserSessionManager extends EventEmitter {
       session.pageTitle = await session.page.title().catch(() => '');
       const buf = await session.page.screenshot({
         type: 'jpeg',
-        quality: 42,
+        quality: scaledJpegQuality(session.speedMultiplier),
         animations: 'disabled',
         timeout: 6000,
       });
@@ -371,12 +391,29 @@ class BrowserSessionManager extends EventEmitter {
     }
   }
 
+  public updateUserSessionsSpeed(uid: string, speedMultiplier: number): void {
+    const speed = normalizeSpeed(speedMultiplier);
+    for (const session of this.sessions.values()) {
+      if (session.uid !== uid) continue;
+      if (session.speedMultiplier === speed) continue;
+      session.speedMultiplier = speed;
+      if (session.captureTimer) {
+        clearInterval(session.captureTimer);
+      }
+      session.captureTimer = setInterval(() => {
+        void this.captureFrame(session, false);
+      }, frameIntervalMs(speed));
+    }
+  }
+
   private async createOrResetSession(params: {
     uid: string;
     accountId: string;
     accountLabel: string;
     username: string;
+    speedMultiplier?: number;
   }): Promise<ManagedSession> {
+    const speed = normalizeSpeed(params.speedMultiplier);
     const key = this.sessionKey(params.uid, params.accountId);
     this.archivedProofs.delete(key);
     const existing = this.sessions.get(key);
@@ -392,17 +429,25 @@ class BrowserSessionManager extends EventEmitter {
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     });
 
-    // Block heavy trackers, video/audio, chat widgets, and fonts so eMaktab loads fast on Render/server CPUs
+    // Block heavy trackers, video/audio, chat widgets, and fonts; at 4x-5x Turbo also skip non-CAPTCHA decorative images post-login
     await context.route('**/*', (route) => {
       const req = route.request();
       const resourceType = req.resourceType();
       const url = req.url();
-      if (
+      const isTrackerOrMedia =
         resourceType === 'media' ||
         resourceType === 'font' ||
         /mc\.yandex|yandex\.ru\/metrika|mc\.webvisor|google-analytics\.com|googletagmanager\.com|doubleclick\.net|jivosite|carrotquest|vk\.com\/rtrg|ok\.ru|facebook\.net|amplitude\.com|sentry\.io|youtube\.com|mail\.ru|top-fwz1|tns-counter|clarity\.ms|hotjar\.com|fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(
           url,
-        )
+        );
+      if (isTrackerOrMedia) {
+        return route.abort().catch(() => {});
+      }
+      if (
+        speed >= 4 &&
+        resourceType === 'image' &&
+        !url.includes('login.emaktab.uz') &&
+        !/captcha|kaptcha|verify|secur|code|logo/i.test(url)
       ) {
         return route.abort().catch(() => {});
       }
@@ -423,7 +468,7 @@ class BrowserSessionManager extends EventEmitter {
       previousActiveStatus: 'connecting',
       currentUrl: 'about:blank',
       pageTitle: '',
-      currentOperation: 'Initializing isolated browser context',
+      currentOperation: `Initializing isolated browser context (${speed}x)`,
       lastError: null,
       lastLoginAt: null,
       portalLastActivityAt: null,
@@ -437,6 +482,7 @@ class BrowserSessionManager extends EventEmitter {
       timeline: [],
       captureTimer: null,
       capturing: false,
+      speedMultiplier: speed,
       solvingCaptchaPromise: null,
     };
 
@@ -453,10 +499,10 @@ class BrowserSessionManager extends EventEmitter {
 
     session.captureTimer = setInterval(() => {
       void this.captureFrame(session, false);
-    }, 850);
+    }, frameIntervalMs(speed));
 
     this.sessions.set(key, session);
-    this.pushTimeline(session, 'info', 'Created isolated Chromium BrowserContext.');
+    this.pushTimeline(session, 'info', `Created isolated Chromium BrowserContext (${speed}x engine).`);
     this.emitSessionUpdate(session);
     return session;
   }
@@ -556,10 +602,10 @@ class BrowserSessionManager extends EventEmitter {
           );
         },
         undefined,
-        { timeout: 2400 },
+        { timeout: scaledWait(2400, session.speedMultiplier, 900) },
       )
       .catch(() => {});
-    await session.page.waitForTimeout(120);
+    await session.page.waitForTimeout(scaledWait(120, session.speedMultiplier, 25));
   }
 
   private async refreshCaptchaImage(session: ManagedSession): Promise<boolean> {
@@ -617,7 +663,7 @@ class BrowserSessionManager extends EventEmitter {
 
       if (!target) return false;
       await session.page.mouse.click(target.x, target.y).catch(() => {});
-      await session.page.waitForTimeout(420);
+      await session.page.waitForTimeout(scaledWait(420, session.speedMultiplier, 160));
       return true;
     } catch {
       return false;
@@ -735,10 +781,14 @@ class BrowserSessionManager extends EventEmitter {
       maxAttempts?: number;
       autoRefresh?: boolean;
       visitFeedAfterLogin?: boolean;
+      speedMultiplier?: number;
     },
   ): Promise<SessionSnapshot | null> {
     const session = this.sessions.get(this.sessionKey(uid, accountId));
     if (!session || session.page.isClosed()) return null;
+    if (options?.speedMultiplier) {
+      session.speedMultiplier = normalizeSpeed(options.speedMultiplier);
+    }
     const solved = await this.trySolveCaptchaWithAi(
       session,
       session.username,
@@ -766,6 +816,7 @@ class BrowserSessionManager extends EventEmitter {
     autoSolveCaptcha?: boolean;
     captchaMaxAttempts?: number;
     autoRefreshCaptchaOnRetry?: boolean;
+    speedMultiplier?: number;
   }): Promise<SessionSnapshot> {
     const session = await this.createOrResetSession(params);
     session.tempPassword = params.password;
@@ -1277,9 +1328,10 @@ class BrowserSessionManager extends EventEmitter {
           .catch(() => {});
       }
 
-      await this.waitForEmaktabContentReady(session, 2600);
+      const speed = session.speedMultiplier;
+      await this.waitForEmaktabContentReady(session, scaledWait(2600, speed, 1000));
       await session.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
-      await session.page.waitForTimeout(220);
+      await session.page.waitForTimeout(scaledWait(220, speed, 40));
       await this.captureFrame(session, true);
 
       session.currentOperation = 'Showing grades and advancing arrow carousel';
@@ -1287,14 +1339,15 @@ class BrowserSessionManager extends EventEmitter {
       this.emitSessionUpdate(session);
 
       // Step through the grades carousel via the right arrow (>) visibly on /userfeed
+      const maxCarouselSteps = speed >= 4 ? 1 : speed >= 2 ? 2 : 3;
       let prevFingerprint = await this.getVisibleGradesFingerprint(session);
-      for (let step = 1; step <= 3; step++) {
+      for (let step = 1; step <= maxCarouselSteps; step++) {
         const arrowRes = await this.clickRightGradesArrow(session, 'feed');
         if (!arrowRes.clicked) break;
 
-        session.currentOperation = `Advancing grades carousel (${step}/3)`;
-        this.pushTimeline(session, 'action', `Clicked grades right arrow (${step}/3).`);
-        await session.page.waitForTimeout(420);
+        session.currentOperation = `Advancing grades carousel (${step}/${maxCarouselSteps})`;
+        this.pushTimeline(session, 'action', `Clicked grades right arrow (${step}/${maxCarouselSteps}).`);
+        await session.page.waitForTimeout(scaledWait(420, speed, 70));
         await this.captureFrame(session, true);
 
         const nextFingerprint = await this.getVisibleGradesFingerprint(session);
@@ -1341,9 +1394,9 @@ class BrowserSessionManager extends EventEmitter {
         await session.page
           .goto(gradesLink.href, { waitUntil: 'domcontentloaded', timeout: 10000 })
           .catch(() => {});
-        await this.waitForEmaktabContentReady(session, 2800);
+        await this.waitForEmaktabContentReady(session, scaledWait(2800, speed, 950));
         await session.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
-        await session.page.waitForTimeout(250);
+        await session.page.waitForTimeout(scaledWait(250, speed, 40));
 
         let diaryVisible = await this.hasVisibleGradesContent(session);
 
@@ -1372,8 +1425,8 @@ class BrowserSessionManager extends EventEmitter {
           if (clickedQuarterTab) {
             session.currentOperation = 'Opening quarter grades table';
             this.pushTimeline(session, 'action', 'Switched Diary view to Quarter grades tab.');
-            await this.waitForEmaktabContentReady(session, 2400);
-            await session.page.waitForTimeout(380);
+            await this.waitForEmaktabContentReady(session, scaledWait(2400, speed, 900));
+            await session.page.waitForTimeout(scaledWait(380, speed, 70));
             diaryVisible = await this.hasVisibleGradesContent(session);
           }
         }
@@ -1382,7 +1435,7 @@ class BrowserSessionManager extends EventEmitter {
         if (!diaryVisible) {
           const movedLeft = await this.clickLeftDiaryArrow(session);
           if (movedLeft) {
-            await session.page.waitForTimeout(450);
+            await session.page.waitForTimeout(scaledWait(450, speed, 80));
             diaryVisible = await this.hasVisibleGradesContent(session);
           }
         }
@@ -1391,7 +1444,7 @@ class BrowserSessionManager extends EventEmitter {
           await this.captureFrame(session, true);
           const diaryArrow = await this.clickRightGradesArrow(session, 'diary');
           if (diaryArrow.clicked) {
-            await session.page.waitForTimeout(420);
+            await session.page.waitForTimeout(scaledWait(420, speed, 70));
             const stillVisible = await this.hasVisibleGradesContent(session);
             if (stillVisible) {
               await this.captureFrame(session, true);
@@ -1408,9 +1461,9 @@ class BrowserSessionManager extends EventEmitter {
           await session.page
             .goto('https://emaktab.uz/userfeed', { waitUntil: 'domcontentloaded', timeout: 10000 })
             .catch(() => {});
-          await this.waitForEmaktabContentReady(session, 2400);
+          await this.waitForEmaktabContentReady(session, scaledWait(2400, speed, 900));
           await session.page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
-          await session.page.waitForTimeout(250);
+          await session.page.waitForTimeout(scaledWait(250, speed, 40));
           await this.captureFrame(session, true);
         }
       }
@@ -1440,7 +1493,7 @@ class BrowserSessionManager extends EventEmitter {
       const origin = new URL(session.page.url()).origin;
       if (!isAllowedEmaktabUrl(origin)) return;
 
-      const extraction = await session.page.evaluate(async (probeDeep) => {
+      const extraction = await session.page.evaluate(async ({ probeDeep, speed }) => {
         const cleanText = (s: string | null | undefined): string =>
           (s || '').replace(/\s+/g, ' ').trim();
 
@@ -1638,13 +1691,19 @@ class BrowserSessionManager extends EventEmitter {
           discoveredUrls.add(`${window.location.origin}${p}`);
         }
 
-        const urlsToProbe = Array.from(discoveredUrls).slice(0, probeDeep ? 6 : 2);
+        const urlsToProbe = Array.from(discoveredUrls).slice(
+          0,
+          probeDeep ? 6 : speed >= 4 ? 1 : 2,
+        );
 
         const fetchResults = await Promise.all(
           urlsToProbe.map(async (targetUrl) => {
             try {
               const ctrl = new AbortController();
-              const timer = setTimeout(() => ctrl.abort(), probeDeep ? 2800 : 1200);
+              const timer = setTimeout(
+                () => ctrl.abort(),
+                probeDeep ? 2800 : speed >= 4 ? 700 : 1200,
+              );
               const res = await fetch(targetUrl, {
                 credentials: 'include',
                 signal: ctrl.signal,
@@ -1700,7 +1759,7 @@ class BrowserSessionManager extends EventEmitter {
           source: finalSource,
           records: mergedRecords.slice(0, 10),
         };
-      }, deep);
+      }, { probeDeep: deep, speed: session.speedMultiplier });
 
       if (extraction.lastActivityAt || extraction.records.length > 0 || extraction.lastDevice) {
         session.portalLastActivityAt =

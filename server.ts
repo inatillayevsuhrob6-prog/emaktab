@@ -122,6 +122,8 @@ export interface BatchLoginJob {
   uid: string;
   trigger: 'manual' | 'daily_schedule';
   status: 'running' | 'paused' | 'completed' | 'stopped';
+  speedMultiplier: number;
+  elapsedMs: number;
   total: number;
   completed: number;
   succeeded: number;
@@ -154,6 +156,7 @@ export interface UserAutomationConfig {
   captchaMaxAttempts: number;
   autoRefreshCaptchaOnRetry: boolean;
   autoBrowseGradesAfterLogin: boolean;
+  speedMultiplier: number;
 }
 
 const DEFAULT_AUTOMATION_CONFIG: UserAutomationConfig = {
@@ -161,11 +164,16 @@ const DEFAULT_AUTOMATION_CONFIG: UserAutomationConfig = {
   captchaMaxAttempts: 3,
   autoRefreshCaptchaOnRetry: true,
   autoBrowseGradesAfterLogin: true,
+  speedMultiplier: 3,
 };
 
 const activeBatchJobs = new Map<string, BatchLoginJob>();
 const armedSchedulers = new Map<string, ArmedSchedulerConfig>();
 const userAutomationConfigs = new Map<string, UserAutomationConfig>();
+
+function normalizeSpeed(val?: number): number {
+  return Math.max(1, Math.min(5, Math.round(val ?? 3)));
+}
 
 function getUserAutomationConfig(uid: string): UserAutomationConfig {
   return userAutomationConfigs.get(uid) || DEFAULT_AUTOMATION_CONFIG;
@@ -202,6 +210,7 @@ function startBatchLoginJob(params: {
   accounts: EncryptedAccountInput[];
   visitFeedAfterLogin: boolean;
   keepContextsOpen: boolean;
+  speedMultiplier?: number;
 }): BatchLoginJob | null {
   const session = getVaultSession(params.uid);
   if (!session) return null;
@@ -218,11 +227,18 @@ function startBatchLoginJob(params: {
     existing.status = 'stopped';
   }
 
+  const autoCfgSnapshot = getUserAutomationConfig(params.uid);
+  const speed = normalizeSpeed(params.speedMultiplier ?? autoCfgSnapshot.speedMultiplier);
+  const workerCount = Math.min(validAccounts.length, speed);
+  const jobStartMs = Date.now();
+
   const job: BatchLoginJob = {
     jobId: `batch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     uid: params.uid,
     trigger: params.trigger,
     status: 'running',
+    speedMultiplier: speed,
+    elapsedMs: 0,
     total: validAccounts.length,
     completed: 0,
     succeeded: 0,
@@ -234,7 +250,7 @@ function startBatchLoginJob(params: {
     keepContextsOpen: params.keepContextsOpen,
     paused: false,
     stopped: false,
-    startedAt: new Date().toISOString(),
+    startedAt: new Date(jobStartMs).toISOString(),
     finishedAt: null,
     items: validAccounts.map((a) => ({
       accountId: a.id,
@@ -251,113 +267,127 @@ function startBatchLoginJob(params: {
   sendSseEvent(params.uid, 'batch:update', job);
 
   void (async () => {
-    for (let i = 0; i < validAccounts.length; i++) {
-      const acc = validAccounts[i];
-      const item = job.items[i];
+    let nextIdx = 0;
 
-      if (job.stopped) {
-        item.status = 'skipped';
-        item.updatedAt = new Date().toISOString();
-        continue;
-      }
-
-      while (job.paused && !job.stopped) {
-        await new Promise((r) => setTimeout(r, 350));
-      }
-      if (job.stopped) {
-        item.status = 'skipped';
-        item.updatedAt = new Date().toISOString();
-        continue;
-      }
-
-      const activeVault = getVaultSession(params.uid);
-      if (!activeVault) {
-        job.stopped = true;
-        job.status = 'stopped';
-        item.status = 'error';
-        item.error = 'Vault locked during batch run.';
-        break;
-      }
-
-      job.activeAccountId = acc.id;
-      job.activeAccountLabel = acc.label;
-      item.status = 'connecting';
-      item.updatedAt = new Date().toISOString();
-      sendSseEvent(params.uid, 'batch:update', job);
-
-      try {
-        let plain: string;
-        try {
-          plain = decryptWithKey(
-            {
-              ciphertext: acc.encryptedPassword,
-              iv: acc.encryptionIv,
-              tag: acc.encryptionTag,
-            },
-            activeVault.key,
-          );
-        } catch {
-          throw new Error(
-            'Saved password could not be decrypted with the current vault key — please re-save this account password.',
-          );
+    const runWorker = async () => {
+      while (true) {
+        while (job.paused && !job.stopped) {
+          await new Promise((r) => setTimeout(r, 250));
         }
 
-        const autoCfg = getUserAutomationConfig(params.uid);
-        let snap = await browserManager.connectAccount({
-          uid: params.uid,
-          accountId: acc.id,
-          accountLabel: acc.label,
-          username: acc.username,
-          password: plain,
-          visitFeedAfterLogin: params.visitFeedAfterLogin && autoCfg.autoBrowseGradesAfterLogin,
-          autoSolveCaptcha: autoCfg.autoSolveCaptcha,
-          captchaMaxAttempts: autoCfg.captchaMaxAttempts,
-          autoRefreshCaptchaOnRetry: autoCfg.autoRefreshCaptchaOnRetry,
-        });
-        plain = '';
+        const idx = nextIdx++;
+        if (idx >= validAccounts.length) break;
 
-        item.lastLoginAt = snap.lastLoginAt;
-        item.portalLastActivityAt = snap.portalLastActivityAt;
-        item.portalLastDevice = snap.portalLastDevice;
-        item.portalDeviceType = snap.portalDeviceType;
-        item.portalLoginSource = snap.portalLoginSource;
+        const acc = validAccounts[idx];
+        const item = job.items[idx];
 
-        if (snap.status === 'connected') {
-          item.status = 'connected';
-          item.currentUrl = snap.currentUrl;
-          job.succeeded += 1;
-          if (!params.keepContextsOpen) {
-            snap = (await browserManager.archiveAndReleaseContext(params.uid, acc.id)) || snap;
-          }
-        } else if (snap.status === 'requires_action') {
-          item.status = 'requires_action';
-          item.currentUrl = snap.currentUrl;
-          item.error = snap.currentOperation;
-          job.requiresAction += 1;
-        } else {
+        if (job.stopped) {
+          item.status = 'skipped';
+          item.updatedAt = new Date().toISOString();
+          continue;
+        }
+
+        const activeVault = getVaultSession(params.uid);
+        if (!activeVault) {
+          job.stopped = true;
+          job.status = 'stopped';
           item.status = 'error';
-          item.currentUrl = snap.currentUrl;
-          item.error = snap.lastError || snap.currentOperation;
+          item.error = 'Vault locked during batch run.';
+          item.updatedAt = new Date().toISOString();
+          continue;
+        }
+
+        job.activeAccountId = acc.id;
+        job.activeAccountLabel = acc.label;
+        item.status = 'connecting';
+        item.updatedAt = new Date().toISOString();
+        job.elapsedMs = Date.now() - jobStartMs;
+        sendSseEvent(params.uid, 'batch:update', job);
+
+        try {
+          let plain: string;
+          try {
+            plain = decryptWithKey(
+              {
+                ciphertext: acc.encryptedPassword,
+                iv: acc.encryptionIv,
+                tag: acc.encryptionTag,
+              },
+              activeVault.key,
+            );
+          } catch {
+            throw new Error(
+              'Saved password could not be decrypted with the current vault key — please re-save this account password.',
+            );
+          }
+
+          const liveCfg = getUserAutomationConfig(params.uid);
+          const effectiveSpeed = normalizeSpeed(liveCfg.speedMultiplier ?? speed);
+          let snap = await browserManager.connectAccount({
+            uid: params.uid,
+            accountId: acc.id,
+            accountLabel: acc.label,
+            username: acc.username,
+            password: plain,
+            visitFeedAfterLogin:
+              params.visitFeedAfterLogin && liveCfg.autoBrowseGradesAfterLogin,
+            autoSolveCaptcha: liveCfg.autoSolveCaptcha,
+            captchaMaxAttempts: liveCfg.captchaMaxAttempts,
+            autoRefreshCaptchaOnRetry: liveCfg.autoRefreshCaptchaOnRetry,
+            speedMultiplier: effectiveSpeed,
+          });
+          plain = '';
+
+          item.lastLoginAt = snap.lastLoginAt;
+          item.portalLastActivityAt = snap.portalLastActivityAt;
+          item.portalLastDevice = snap.portalLastDevice;
+          item.portalDeviceType = snap.portalDeviceType;
+          item.portalLoginSource = snap.portalLoginSource;
+
+          if (snap.status === 'connected') {
+            item.status = 'connected';
+            item.currentUrl = snap.currentUrl;
+            job.succeeded += 1;
+            if (!params.keepContextsOpen) {
+              snap = (await browserManager.archiveAndReleaseContext(params.uid, acc.id)) || snap;
+            }
+          } else if (snap.status === 'requires_action') {
+            item.status = 'requires_action';
+            item.currentUrl = snap.currentUrl;
+            item.error = snap.currentOperation;
+            job.requiresAction += 1;
+          } else {
+            item.status = 'error';
+            item.currentUrl = snap.currentUrl;
+            item.error = snap.lastError || snap.currentOperation;
+            job.failed += 1;
+          }
+        } catch (err) {
+          item.status = 'error';
+          item.error = err instanceof Error ? err.message : 'Batch login error';
           job.failed += 1;
         }
-      } catch (err) {
-        item.status = 'error';
-        item.error = err instanceof Error ? err.message : 'Batch login error';
-        job.failed += 1;
-      }
 
-      item.updatedAt = new Date().toISOString();
-      job.completed += 1;
-      sendSseEvent(params.uid, 'batch:update', job);
+        item.updatedAt = new Date().toISOString();
+        job.completed += 1;
+        job.elapsedMs = Date.now() - jobStartMs;
+        const stillConnecting = job.items.find((it) => it.status === 'connecting');
+        job.activeAccountId = stillConnecting?.accountId || null;
+        job.activeAccountLabel = stillConnecting?.accountLabel || null;
+        sendSseEvent(params.uid, 'batch:update', job);
 
-      // Brief pacing between accounts to respect eMaktab rate limits without stalling 30+ queues
-      if (i < validAccounts.length - 1 && !job.stopped) {
-        await new Promise((r) => setTimeout(r, 200));
+        const gapMs = speed >= 5 ? 0 : speed === 4 ? 20 : speed === 3 ? 60 : speed === 2 ? 120 : 220;
+        if (gapMs > 0 && !job.stopped && nextIdx < validAccounts.length) {
+          await new Promise((r) => setTimeout(r, gapMs));
+        }
       }
-    }
+    };
+
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
 
     job.activeAccountId = null;
     job.activeAccountLabel = null;
+    job.elapsedMs = Date.now() - jobStartMs;
     job.finishedAt = new Date().toISOString();
     if (!job.stopped) {
       job.status = 'completed';
@@ -577,6 +607,7 @@ async function runExecutionSteps(
           autoSolveCaptcha: autoCfg.autoSolveCaptcha,
           captchaMaxAttempts: autoCfg.captchaMaxAttempts,
           autoRefreshCaptchaOnRetry: autoCfg.autoRefreshCaptchaOnRetry,
+          speedMultiplier: autoCfg.speedMultiplier,
         });
         plainPassword = '';
 
@@ -1113,8 +1144,13 @@ app.post('/api/automation/settings', requireFirebaseAuth, (req: AuthenticatedReq
       typeof body.autoBrowseGradesAfterLogin === 'boolean'
         ? body.autoBrowseGradesAfterLogin
         : current.autoBrowseGradesAfterLogin,
+    speedMultiplier:
+      typeof body.speedMultiplier === 'number'
+        ? normalizeSpeed(body.speedMultiplier)
+        : current.speedMultiplier,
   };
   userAutomationConfigs.set(uid, next);
+  browserManager.updateUserSessionsSpeed(uid, next.speedMultiplier);
   res.json({ settings: next });
 });
 
@@ -1205,6 +1241,7 @@ app.post('/api/sessions/:accountId/connect', requireFirebaseAuth, async (req: Au
     autoSolveCaptcha,
     captchaMaxAttempts,
     autoRefreshCaptchaOnRetry,
+    speedMultiplier,
   } = req.body as {
     accountLabel?: string;
     username?: string;
@@ -1216,6 +1253,7 @@ app.post('/api/sessions/:accountId/connect', requireFirebaseAuth, async (req: Au
     autoSolveCaptcha?: boolean;
     captchaMaxAttempts?: number;
     autoRefreshCaptchaOnRetry?: boolean;
+    speedMultiplier?: number;
   };
 
   if (!accountId || !username) {
@@ -1258,6 +1296,7 @@ app.post('/api/sessions/:accountId/connect', requireFirebaseAuth, async (req: Au
       autoSolveCaptcha: autoSolveCaptcha ?? autoCfg.autoSolveCaptcha,
       captchaMaxAttempts: captchaMaxAttempts ?? autoCfg.captchaMaxAttempts,
       autoRefreshCaptchaOnRetry: autoRefreshCaptchaOnRetry ?? autoCfg.autoRefreshCaptchaOnRetry,
+      speedMultiplier: normalizeSpeed(speedMultiplier ?? autoCfg.speedMultiplier),
     });
     password = '';
     res.json({ session: snapshot });
@@ -1277,10 +1316,11 @@ app.post('/api/sessions/connect-all', requireFirebaseAuth, (req: AuthenticatedRe
     return;
   }
 
-  const { accounts, visitFeedAfterLogin, keepContextsOpen } = req.body as {
+  const { accounts, visitFeedAfterLogin, keepContextsOpen, speedMultiplier } = req.body as {
     accounts?: EncryptedAccountInput[];
     visitFeedAfterLogin?: boolean;
     keepContextsOpen?: boolean;
+    speedMultiplier?: number;
   };
 
   if (!Array.isArray(accounts) || accounts.length === 0) {
@@ -1297,6 +1337,7 @@ app.post('/api/sessions/connect-all', requireFirebaseAuth, (req: AuthenticatedRe
     accounts: accounts.slice(0, 120),
     visitFeedAfterLogin: visitFeedAfterLogin ?? true,
     keepContextsOpen: keepContextsOpen ?? false,
+    speedMultiplier,
   });
 
   if (!job) {
@@ -1470,6 +1511,7 @@ app.post('/api/sessions/:accountId/solve-captcha', requireFirebaseAuth, async (r
       maxAttempts: autoCfg.captchaMaxAttempts,
       autoRefresh: autoCfg.autoRefreshCaptchaOnRetry,
       visitFeedAfterLogin: autoCfg.autoBrowseGradesAfterLogin,
+      speedMultiplier: autoCfg.speedMultiplier,
     });
     if (!snap) {
       res.status(404).json({ error: 'No active session found for this account.' });

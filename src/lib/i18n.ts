@@ -217,6 +217,8 @@ export interface Translations {
     succeededLabel: string;
     actionRequiredLabel: string;
     failedLabel: string;
+    speedEngineLabel: string;
+    batchDurationLabel: string;
   };
   liveBrowser: {
     windowTitle: string;
@@ -344,6 +346,10 @@ export interface Translations {
     saveBtn: string;
     savedToast: string;
     shortcutBtn: string;
+    speedTitle: string;
+    speedDesc: string;
+    speedLevels: [string, string, string, string, string];
+    parallelWorkersLabel: string;
   };
 }
 
@@ -573,6 +579,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       succeededLabel: 'Kirdi',
       actionRequiredLabel: 'Tasdiq kerak',
       failedLabel: 'Xato',
+      speedEngineLabel: 'Tezlik',
+      batchDurationLabel: 'Vaqt',
     },
     liveBrowser: {
       windowTitle: 'LIVE BROWSER ACTIVITY',
@@ -711,6 +719,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       saveBtn: 'Avtomatlashtirishni saqlash',
       savedToast: 'Avtomatlashtirish sozlamalari saqlandi',
       shortcutBtn: 'Avto-tasdiq sozlamalarini ochish',
+      speedTitle: 'Tezlik dvigateli (1x — 5x Turbo)',
+      speedDesc: 'Bir vaqtda parallel ishlaydigan brauzerlar soni va kechikishlarni boshqaradi. 5x rejimida 5 tagacha hisob bir vaqtda ulanadi.',
+      speedLevels: ['1x Oddiy', '2x Tez', '3x Pro', '4x Ultra', '5x Turbo'],
+      parallelWorkersLabel: '{n} ta parallel oqim',
     },
   },
   en: {
@@ -938,6 +950,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       succeededLabel: 'Connected',
       actionRequiredLabel: 'Action Required',
       failedLabel: 'Failed',
+      speedEngineLabel: 'Speed',
+      batchDurationLabel: 'Elapsed',
     },
     liveBrowser: {
       windowTitle: 'LIVE BROWSER ACTIVITY',
@@ -1076,6 +1090,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       saveBtn: 'Save Automation Settings',
       savedToast: 'Automation settings saved',
       shortcutBtn: 'Configure Auto-CAPTCHA',
+      speedTitle: 'Execution Speed Engine (1x — 5x Turbo)',
+      speedDesc: 'Controls parallel Playwright worker concurrency and timing compression. At 5x, up to 5 accounts connect simultaneously.',
+      speedLevels: ['1x Standard', '2x Fast', '3x Pro', '4x Ultra', '5x Turbo'],
+      parallelWorkersLabel: '{n} parallel workers',
     },
   },
   ru: {
@@ -1303,6 +1321,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       succeededLabel: 'Вошли',
       actionRequiredLabel: 'Нужна проверка',
       failedLabel: 'Ошибки',
+      speedEngineLabel: 'Скорость',
+      batchDurationLabel: 'Время',
     },
     liveBrowser: {
       windowTitle: 'LIVE BROWSER ACTIVITY',
@@ -1441,6 +1461,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       saveBtn: 'Сохранить автоматизацию',
       savedToast: 'Настройки автоматизации сохранены',
       shortcutBtn: 'Настроить авто-CAPTCHA',
+      speedTitle: 'Движок скорости (1x — 5x Турбо)',
+      speedDesc: 'Управляет числом параллельных контекстов и сжатием задержек. На 5x одновременно подключается до 5 аккаунтов.',
+      speedLevels: ['1x Обычный', '2x Быстрый', '3x Про', '4x Ультра', '5x Турбо'],
+      parallelWorkersLabel: '{n} параллельных потока',
     },
   },
 };

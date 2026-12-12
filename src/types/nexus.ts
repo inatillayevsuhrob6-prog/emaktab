@@ -175,6 +175,7 @@ export interface AutomationSettings {
   captchaMaxAttempts: number;
   autoRefreshCaptchaOnRetry: boolean;
   autoBrowseGradesAfterLogin: boolean;
+  speedMultiplier: number;
 }
 
 export interface BatchJobItem {
@@ -196,6 +197,8 @@ export interface BatchLoginJob {
   jobId: string;
   trigger: 'manual' | 'daily_schedule';
   status: 'running' | 'paused' | 'completed' | 'stopped';
+  speedMultiplier?: number;
+  elapsedMs?: number;
   total: number;
   completed: number;
   succeeded: number;

@@ -142,7 +142,7 @@ export function AiAssistantView({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Command Composer */}
-        <div className="lg:col-span-6 p-6 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-5">
+        <div className="lg:col-span-6 p-6 rounded-2xl nexus-panel space-y-5">
           {/* Account selector & sanitized context */}
           <div className="space-y-2">
             <label className="block text-xs font-medium text-slate-300">
@@ -256,7 +256,7 @@ export function AiAssistantView({
         </div>
 
         {/* Right: Live Plan Preview, Controls & Completion Report */}
-        <div className="lg:col-span-6 p-6 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-4">
+        <div className="lg:col-span-6 p-6 rounded-2xl nexus-panel space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
               <h2 className="font-display text-base font-semibold text-white">{t.ai.taskPlan}</h2>
@@ -540,7 +540,7 @@ export function ExecutionCenterWindow({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-2xl bg-[#0D121D] border border-white/[0.07]">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-2xl nexus-panel">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2.5">
             <Sparkles className="w-4 h-4 text-violet-400 shrink-0" />
@@ -614,7 +614,7 @@ export function ExecutionCenterWindow({
       </div>
 
       {!activeRun ? (
-        <div className="p-12 rounded-2xl bg-[#0D121D] border border-white/[0.07] text-center space-y-2">
+        <div className="p-12 rounded-2xl nexus-panel text-center space-y-2">
           <Bot className="w-10 h-10 text-slate-600 mx-auto" />
           <div className="font-display text-base font-semibold text-white">
             {t.ai.noRunsTitle}
@@ -625,31 +625,31 @@ export function ExecutionCenterWindow({
         <>
           {/* Execution Metrics Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-            <div className="p-3.5 rounded-2xl bg-[#0D121D] border border-white/[0.07]">
+            <div className="p-3.5 rounded-2xl nexus-panel">
               <div className="text-[11px] text-slate-400">{t.ai.completedSteps}</div>
               <div className="font-display text-2xl font-semibold text-emerald-400 tabular-nums mt-1">
                 {completedCount}
               </div>
             </div>
-            <div className="p-3.5 rounded-2xl bg-[#0D121D] border border-white/[0.07]">
+            <div className="p-3.5 rounded-2xl nexus-panel">
               <div className="text-[11px] text-slate-400">{t.ai.pendingSteps}</div>
               <div className="font-display text-2xl font-semibold text-blue-400 tabular-nums mt-1">
                 {pendingCount}
               </div>
             </div>
-            <div className="p-3.5 rounded-2xl bg-[#0D121D] border border-white/[0.07]">
+            <div className="p-3.5 rounded-2xl nexus-panel">
               <div className="text-[11px] text-slate-400">{t.ai.failedSteps}</div>
               <div className="font-display text-2xl font-semibold text-rose-400 tabular-nums mt-1">
                 {failedCount}
               </div>
             </div>
-            <div className="p-3.5 rounded-2xl bg-[#0D121D] border border-white/[0.07]">
+            <div className="p-3.5 rounded-2xl nexus-panel">
               <div className="text-[11px] text-slate-400">{t.ai.duration}</div>
               <div className="font-display text-2xl font-semibold text-slate-100 tabular-nums mt-1">
                 {(activeRun.durationMs / 1000).toFixed(1)}s
               </div>
             </div>
-            <div className="p-3.5 rounded-2xl bg-[#0D121D] border border-white/[0.07] col-span-2 sm:col-span-1">
+            <div className="p-3.5 rounded-2xl nexus-panel col-span-2 sm:col-span-1">
               <div className="text-[11px] text-slate-400 mb-1.5">{t.ai.browserConnection}</div>
               <StatusIndicator
                 status={sessionStatus}
@@ -710,7 +710,7 @@ export function ExecutionCenterWindow({
             <div
               className={`${
                 compact ? '' : 'xl:col-span-7'
-              } p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-4`}
+              } p-5 rounded-2xl nexus-panel space-y-4`}
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-semibold text-white">{t.ai.taskPlan}</h3>
@@ -779,7 +779,7 @@ export function ExecutionCenterWindow({
             <div
               className={`${
                 compact ? '' : 'xl:col-span-5'
-              } p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] flex flex-col max-h-[520px]`}
+              } p-5 rounded-2xl nexus-panel flex flex-col max-h-[520px]`}
             >
               <h3 className="font-display text-sm font-semibold text-white mb-3">
                 {t.ai.realtimeLogs}

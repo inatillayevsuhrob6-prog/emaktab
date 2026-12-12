@@ -26,6 +26,7 @@ import type {
 } from '../types/nexus.ts';
 import type { Translations } from '../lib/i18n.ts';
 import { StatusIndicator } from './StatusIndicator.tsx';
+import { SpeedSelector } from './SpeedSelector.tsx';
 
 interface AccountsViewProps {
   t: Translations;
@@ -33,6 +34,8 @@ interface AccountsViewProps {
   sessions: Record<string, SessionSnapshot>;
   schedulerSettings: SchedulerSettings;
   batchJob: BatchLoginJob | null;
+  speedMultiplier: number;
+  onChangeSpeed: (speed: number) => void;
   onSaveAccount: (input: {
     id?: string;
     label: string;
@@ -121,6 +124,8 @@ export function AccountsView({
   sessions,
   schedulerSettings,
   batchJob,
+  speedMultiplier,
+  onChangeSpeed,
   onSaveAccount,
   onBulkSaveAccounts,
   onSaveScheduler,
@@ -298,7 +303,7 @@ export function AccountsView({
   return (
     <div className="space-y-6">
       {/* Header & Primary Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-white tracking-tight">
             {t.accounts.title}
@@ -307,11 +312,17 @@ export function AccountsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <SpeedSelector
+            t={t}
+            speedMultiplier={speedMultiplier}
+            onChangeSpeed={onChangeSpeed}
+            disabled={connectingAll || batchRunning}
+          />
           <button
             type="button"
             disabled={connectingAll || batchRunning || accounts.length === 0}
             onClick={() => void onConnectAll()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-50 border border-emerald-500/30 text-xs font-medium text-emerald-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-50 border border-emerald-500/35 text-xs font-semibold text-emerald-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[inset_0_1px_0_rgba(16,185,129,0.2)]"
           >
             {connectingAll || batchRunning ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
@@ -326,7 +337,7 @@ export function AccountsView({
               setBulkError(null);
               setBulkOpen(true);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0D121D] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl nexus-btn-ghost text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-violet-400" />
             <span>{t.accounts.bulkImportBtn}</span>
@@ -334,7 +345,7 @@ export function AccountsView({
           <button
             type="button"
             onClick={openAdd}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl nexus-btn-primary text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{t.accounts.addAccount}</span>
@@ -345,7 +356,7 @@ export function AccountsView({
       {/* Daily Auto-Login Scheduler Card */}
       <form
         onSubmit={(e) => void handleSchedulerSave(e)}
-        className="p-5 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-4"
+        className="p-5 rounded-2xl nexus-panel space-y-4"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/[0.07]">
           <div className="flex items-start gap-3 min-w-0">
@@ -461,7 +472,7 @@ export function AccountsView({
               type="button"
               disabled={connectingAll || batchRunning || accounts.length === 0}
               onClick={() => void onConnectAll()}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-50 border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl nexus-btn-ghost disabled:opacity-50 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
             >
               <Play className="w-3.5 h-3.5 text-emerald-400" />
               <span>{t.scheduler.runAllNowBtn}</span>
@@ -469,7 +480,7 @@ export function AccountsView({
             <button
               type="submit"
               disabled={savingSched}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-xs font-medium text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl nexus-btn-primary disabled:opacity-50 text-xs font-semibold text-white transition-colors cursor-pointer"
             >
               {savingSched ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -503,14 +514,14 @@ export function AccountsView({
 
       {/* Search & Count */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative w-full max-w-sm">
+          <div className="relative w-full max-w-sm">
           <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t.common.searchPlaceholder}
-            className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#0D121D] border border-white/[0.08] focus:border-blue-500 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
+            className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#0C111C] border border-white/[0.08] focus:border-blue-500 focus:outline-none text-sm text-slate-100 placeholder:text-slate-500"
           />
         </div>
         <div className="text-xs font-mono text-slate-400 tabular-nums">
@@ -520,7 +531,7 @@ export function AccountsView({
 
       {/* Account Table */}
       {filtered.length === 0 ? (
-        <div className="p-12 rounded-2xl bg-[#0D121D] border border-white/[0.07] text-center space-y-4">
+        <div className="p-12 rounded-2xl nexus-panel text-center space-y-4">
           <div className="font-display text-lg font-semibold text-white">
             {t.accounts.emptyTitle}
           </div>
@@ -532,7 +543,7 @@ export function AccountsView({
                 setBulkError(null);
                 setBulkOpen(true);
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl nexus-btn-ghost text-xs font-medium text-slate-200 transition-colors cursor-pointer"
             >
               <FileSpreadsheet className="w-4 h-4 text-violet-400" />
               <span>{t.accounts.bulkImportBtn}</span>
@@ -540,7 +551,7 @@ export function AccountsView({
             <button
               type="button"
               onClick={openAdd}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl nexus-btn-primary text-xs font-semibold text-white transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>{t.accounts.addAccount}</span>
@@ -548,15 +559,15 @@ export function AccountsView({
           </div>
         </div>
       ) : (
-        <div className="rounded-2xl bg-[#0D121D] border border-white/[0.07] overflow-x-auto">
+        <div className="rounded-2xl nexus-panel overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-white/[0.07] text-xs text-slate-400">
-                <th className="py-3 px-4 font-medium">{t.accounts.labelField}</th>
-                <th className="py-3 px-4 font-medium">{t.accounts.usernameField}</th>
-                <th className="py-3 px-4 font-medium">{t.accounts.status}</th>
-                <th className="py-3 px-4 font-medium">{t.accounts.lastLogin}</th>
-                <th className="py-3 px-4 font-medium text-right">{t.accounts.actions}</th>
+              <tr className="border-b border-white/[0.07] bg-white/[0.015] text-[11px] uppercase tracking-wider text-slate-400">
+                <th className="py-3 px-4 font-semibold">{t.accounts.labelField}</th>
+                <th className="py-3 px-4 font-semibold">{t.accounts.usernameField}</th>
+                <th className="py-3 px-4 font-semibold">{t.accounts.status}</th>
+                <th className="py-3 px-4 font-semibold">{t.accounts.lastLogin}</th>
+                <th className="py-3 px-4 font-semibold text-right">{t.accounts.actions}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06] text-sm">

@@ -17,10 +17,12 @@ import {
   Smartphone,
   Sparkles,
   Square,
+  Zap,
 } from 'lucide-react';
 import type { BatchLoginJob, EmaktabAccount, SessionSnapshot } from '../types/nexus.ts';
 import type { Translations } from '../lib/i18n.ts';
 import { StatusIndicator } from './StatusIndicator.tsx';
+import { SpeedSelector } from './SpeedSelector.tsx';
 
 interface LiveBrowserWindowProps {
   t: Translations;
@@ -43,6 +45,8 @@ interface LiveBrowserWindowProps {
   onInspectLogin?: (accountId: string) => Promise<void>;
   onSolveCaptcha?: (accountId: string) => Promise<void>;
   autoSolveCaptcha?: boolean;
+  speedMultiplier?: number;
+  onChangeSpeed?: (speed: number) => void;
   onOpenAutomationSettings?: () => void;
   onInteract: (
     accountId: string,
@@ -80,6 +84,8 @@ export function LiveBrowserWindow({
   onInspectLogin,
   onSolveCaptcha,
   autoSolveCaptcha = true,
+  speedMultiplier = 3,
+  onChangeSpeed,
   onOpenAutomationSettings,
   onInteract,
   compact = false,
@@ -175,7 +181,7 @@ export function LiveBrowserWindow({
     <div className="space-y-4">
       {/* Batch Queue Strip */}
       {batchJob && (
-        <div className="p-4 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-3.5">
+        <div className="p-4 rounded-2xl nexus-panel space-y-3.5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5 min-w-0">
               <Layers className="w-4 h-4 text-blue-400 shrink-0" />
@@ -195,6 +201,15 @@ export function LiveBrowserWindow({
               <span className="font-mono text-xs text-slate-300 tabular-nums">
                 {batchJob.completed}/{batchJob.total} ({batchPct}%)
               </span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/12 border border-blue-500/30 font-mono text-[11px] font-semibold text-blue-300 tabular-nums">
+                <Zap className="w-3 h-3" />
+                <span>{batchJob.speedMultiplier || speedMultiplier}x</span>
+              </span>
+              {typeof batchJob.elapsedMs === 'number' && batchJob.elapsedMs > 0 && (
+                <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                  {t.scheduler.batchDurationLabel}: {(batchJob.elapsedMs / 1000).toFixed(1)}s
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -357,10 +372,12 @@ export function LiveBrowserWindow({
         <div
           className={`${
             compact ? '' : 'xl:col-span-8'
-          } rounded-2xl bg-[#0D121D] border border-white/[0.08] overflow-hidden shadow-[0_20px_50px_-20px_rgba(0,0,0,0.75)] flex flex-col`}
+          } rounded-2xl nexus-panel overflow-hidden flex flex-col ${
+            isInteractiveContext ? 'border-blue-500/25' : ''
+          }`}
         >
           {/* Browser Chrome Titlebar & Controls */}
-          <div className="px-4 py-3 border-b border-white/[0.07] bg-[#0B101B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="px-4 py-3 border-b border-white/[0.07] bg-[#090E18] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="hidden sm:flex items-center gap-1.5 shrink-0" aria-hidden="true">
                 <span className="w-2.5 h-2.5 rounded-full bg-slate-700/80" />
@@ -486,9 +503,9 @@ export function LiveBrowserWindow({
             </div>
           </div>
 
-          {/* Integrated Omnibox Address & Operation Strip */}
-          <div className="px-4 py-2 border-b border-white/[0.06] bg-[#090D16] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0 flex-1 px-3 py-1.5 rounded-lg bg-[#070A11] border border-white/[0.06]">
+          {/* Integrated Omnibox Address, Speed Selector & Operation Strip */}
+          <div className="px-4 py-2 border-b border-white/[0.06] bg-[#080C15] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0 flex-1 px-3 py-1.5 rounded-lg bg-[#060910] border border-white/[0.07]">
               <Lock
                 className={`w-3.5 h-3.5 shrink-0 ${
                   isSecureUrl ? 'text-emerald-400' : 'text-slate-500'
@@ -497,14 +514,21 @@ export function LiveBrowserWindow({
               <span className="font-mono text-xs text-slate-200 truncate">{currentUrl}</span>
             </div>
 
-            <div className="flex items-center gap-2.5 text-xs text-slate-400 min-w-0 max-w-full sm:max-w-[52%]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 min-w-0 max-w-full">
+              {onChangeSpeed && (
+                <SpeedSelector
+                  t={t}
+                  speedMultiplier={speedMultiplier}
+                  onChangeSpeed={onChangeSpeed}
+                />
+              )}
               {onOpenAutomationSettings && (
                 <button
                   type="button"
                   onClick={onOpenAutomationSettings}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     autoSolveCaptcha
-                      ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300 hover:bg-emerald-500/15'
+                      ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
                       : 'bg-white/[0.03] border-white/[0.08] text-slate-400 hover:text-white'
                   }`}
                 >
@@ -514,7 +538,7 @@ export function LiveBrowserWindow({
                   </span>
                 </button>
               )}
-              <span className="truncate text-slate-300">
+              <span className="truncate text-slate-300 max-w-[200px]">
                 {session?.currentOperation || t.statuses.disconnected}
               </span>
               {session?.frameUpdatedAt && (
@@ -738,7 +762,7 @@ export function LiveBrowserWindow({
         <div
           className={`${
             compact ? '' : 'xl:col-span-4'
-          } p-4 rounded-2xl bg-[#0D121D] border border-white/[0.07] flex flex-col max-h-[640px]`}
+          } p-4 rounded-2xl nexus-panel flex flex-col max-h-[640px]`}
         >
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.07]">
             <h3 className="font-display text-sm font-semibold text-white">

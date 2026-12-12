@@ -127,13 +127,14 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'ownerId', 'autoSolveCaptcha', 'captchaMaxAttempts',
-        'autoRefreshCaptchaOnRetry', 'autoBrowseGradesAfterLogin', 'updatedAt'
+        'autoRefreshCaptchaOnRetry', 'autoBrowseGradesAfterLogin', 'speedMultiplier', 'updatedAt'
       ]) &&
       data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid && isValidId(data.ownerId) &&
       data.autoSolveCaptcha is bool &&
       data.captchaMaxAttempts is int && data.captchaMaxAttempts >= 1 && data.captchaMaxAttempts <= 5 &&
       data.autoRefreshCaptchaOnRetry is bool &&
       data.autoBrowseGradesAfterLogin is bool &&
+      (!('speedMultiplier' in data) || (data.speedMultiplier is int && data.speedMultiplier >= 1 && data.speedMultiplier <= 5)) &&
       data.updatedAt is timestamp;
     }
 
@@ -261,7 +262,7 @@ service cloud.firestore {
               settingId == 'automation' &&
               isValidAutomationSettings(incoming(), userId) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'autoSolveCaptcha', 'captchaMaxAttempts', 'autoRefreshCaptchaOnRetry', 'autoBrowseGradesAfterLogin', 'updatedAt'
+                'autoSolveCaptcha', 'captchaMaxAttempts', 'autoRefreshCaptchaOnRetry', 'autoBrowseGradesAfterLogin', 'speedMultiplier', 'updatedAt'
               ])
             )
           );

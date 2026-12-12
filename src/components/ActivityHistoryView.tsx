@@ -45,7 +45,7 @@ export function ActivityHistoryView({
           <button
             type="button"
             onClick={() => void onClearHistory()}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#0D121D] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-medium text-slate-300 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl nexus-btn-ghost text-xs font-medium text-slate-300 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5 text-rose-400" />
             <span>{t.history.clearHistory}</span>
@@ -55,7 +55,7 @@ export function ActivityHistoryView({
 
       {/* Filters */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#0D121D] border border-white/[0.07] rounded-xl">
+        <div className="flex flex-wrap items-center gap-1 p-1 nexus-panel rounded-xl">
           {categories.map((cat) => (
             <button
               key={cat}
@@ -63,7 +63,7 @@ export function ActivityHistoryView({
               onClick={() => setCategory(cat)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 category === cat
-                  ? 'bg-blue-600 text-white'
+                  ? 'bg-blue-600 text-white shadow-[0_0_12px_rgba(37,99,235,0.4)]'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
             >
@@ -79,24 +79,24 @@ export function ActivityHistoryView({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t.common.searchPlaceholder}
-            className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#0D121D] border border-white/[0.08] focus:border-blue-500 focus:outline-none text-xs text-slate-100 placeholder:text-slate-500"
+            className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#0C111C] border border-white/[0.08] focus:border-blue-500 focus:outline-none text-xs text-slate-100 placeholder:text-slate-500"
           />
         </div>
       </div>
 
       {/* Audit Table */}
-      <div className="rounded-2xl bg-[#0D121D] border border-white/[0.07] overflow-x-auto">
+      <div className="rounded-2xl nexus-panel overflow-x-auto">
         {filtered.length === 0 ? (
           <div className="py-12 text-center text-sm text-slate-500">{t.common.noData}</div>
         ) : (
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-white/[0.07] text-xs text-slate-400">
-                <th className="py-3 px-4 font-medium">{t.history.category}</th>
-                <th className="py-3 px-4 font-medium">{t.history.action}</th>
-                <th className="py-3 px-4 font-medium">{t.history.account}</th>
-                <th className="py-3 px-4 font-medium">{t.history.details}</th>
-                <th className="py-3 px-4 font-medium text-right">{t.history.timestamp}</th>
+              <tr className="border-b border-white/[0.07] bg-white/[0.015] text-[11px] uppercase tracking-wider text-slate-400">
+                <th className="py-3 px-4 font-semibold">{t.history.category}</th>
+                <th className="py-3 px-4 font-semibold">{t.history.action}</th>
+                <th className="py-3 px-4 font-semibold">{t.history.account}</th>
+                <th className="py-3 px-4 font-semibold">{t.history.details}</th>
+                <th className="py-3 px-4 font-semibold text-right">{t.history.timestamp}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06] text-xs">

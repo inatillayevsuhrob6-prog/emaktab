@@ -29,6 +29,7 @@ import {
   Sparkles,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   auth,
@@ -182,6 +183,7 @@ function NexusWorkspace() {
     captchaMaxAttempts: 3,
     autoRefreshCaptchaOnRetry: true,
     autoBrowseGradesAfterLogin: true,
+    speedMultiplier: 3,
   });
   const [sessions, setSessions] = useState<Record<string, SessionSnapshot>>({});
   const [batchJob, setBatchJob] = useState<BatchLoginJob | null>(null);
@@ -426,7 +428,7 @@ function NexusWorkspace() {
       });
     }
 
-    // 3c. Pro Automation & Auto-CAPTCHA settings
+    // 3c. Pro Automation, Speed Engine & Auto-CAPTCHA settings
     if (autoSnap.exists()) {
       const d = autoSnap.data();
       setAutomationSettings({
@@ -440,6 +442,10 @@ function NexusWorkspace() {
           typeof d.autoRefreshCaptchaOnRetry === 'boolean' ? d.autoRefreshCaptchaOnRetry : true,
         autoBrowseGradesAfterLogin:
           typeof d.autoBrowseGradesAfterLogin === 'boolean' ? d.autoBrowseGradesAfterLogin : true,
+        speedMultiplier:
+          typeof d.speedMultiplier === 'number'
+            ? Math.max(1, Math.min(5, Math.round(d.speedMultiplier)))
+            : 3,
       });
     } else {
       setAutomationSettings({
@@ -448,6 +454,7 @@ function NexusWorkspace() {
         captchaMaxAttempts: 3,
         autoRefreshCaptchaOnRetry: true,
         autoBrowseGradesAfterLogin: true,
+        speedMultiplier: 3,
       });
     }
 
@@ -752,7 +759,7 @@ function NexusWorkspace() {
     }).catch(() => {});
   }, [firebaseUser, vaultUnlocked, schedulerSettings, accounts]);
 
-  // Sync Pro Automation & Auto-CAPTCHA settings to server memory whenever unlocked or changed
+  // Sync Pro Automation, Speed Multiplier & Auto-CAPTCHA settings to server memory whenever unlocked or changed
   useEffect(() => {
     if (!firebaseUser || !vaultUnlocked) return;
     void authFetch('/api/automation/settings', {
@@ -762,6 +769,7 @@ function NexusWorkspace() {
         captchaMaxAttempts: automationSettings.captchaMaxAttempts,
         autoRefreshCaptchaOnRetry: automationSettings.autoRefreshCaptchaOnRetry,
         autoBrowseGradesAfterLogin: automationSettings.autoBrowseGradesAfterLogin,
+        speedMultiplier: automationSettings.speedMultiplier,
       }),
     }).catch(() => {});
   }, [firebaseUser, vaultUnlocked, automationSettings]);
@@ -1595,6 +1603,7 @@ function NexusWorkspace() {
         autoSolveCaptcha: automationSettings.autoSolveCaptcha,
         captchaMaxAttempts: automationSettings.captchaMaxAttempts,
         autoRefreshCaptchaOnRetry: automationSettings.autoRefreshCaptchaOnRetry,
+        speedMultiplier: automationSettings.speedMultiplier,
       }),
     });
     const data = await readJsonSafe<{ session: SessionSnapshot; error?: string }>(res);
@@ -1868,6 +1877,7 @@ function NexusWorkspace() {
           visitFeedAfterLogin:
             schedulerSettings.visitFeedAfterLogin && automationSettings.autoBrowseGradesAfterLogin,
           keepContextsOpen: schedulerSettings.keepContextsOpen,
+          speedMultiplier: automationSettings.speedMultiplier,
         }),
       });
       const data = await readJsonSafe<{ job?: BatchLoginJob; error?: string; errorCode?: string }>(
@@ -2030,6 +2040,7 @@ function NexusWorkspace() {
       captchaMaxAttempts: Math.max(1, Math.min(5, Math.round(next.captchaMaxAttempts || 3))),
       autoRefreshCaptchaOnRetry: Boolean(next.autoRefreshCaptchaOnRetry),
       autoBrowseGradesAfterLogin: Boolean(next.autoBrowseGradesAfterLogin),
+      speedMultiplier: Math.max(1, Math.min(5, Math.round(next.speedMultiplier || 3))),
     };
 
     try {
@@ -2054,10 +2065,17 @@ function NexusWorkspace() {
     await recordAudit(firebaseUser.uid, {
       category: 'security',
       action: 'Automation Settings Updated',
-      details: `Auto-CAPTCHA: ${cleanNext.autoSolveCaptcha ? 'ON' : 'OFF'} · ${cleanNext.captchaMaxAttempts}x retries`,
+      details: `Speed: ${cleanNext.speedMultiplier}x · Auto-CAPTCHA: ${cleanNext.autoSolveCaptcha ? 'ON' : 'OFF'} · ${cleanNext.captchaMaxAttempts}x retries`,
       status: 'success',
     });
-    showToast('success', t.automationSettings.savedToast);
+    showToast('success', `${t.automationSettings.savedToast} (${cleanNext.speedMultiplier}x)`);
+  };
+
+  const handleChangeSpeed = (speed: number) => {
+    void handleSaveAutomationSettings({
+      ...automationSettings,
+      speedMultiplier: Math.max(1, Math.min(5, Math.round(speed))),
+    });
   };
 
   const handleSaveGroqSettings = async (input: { apiKey?: string; selectedModel: string }) => {
@@ -2510,24 +2528,24 @@ function NexusWorkspace() {
   ).length;
 
   return (
-    <div className="min-h-screen bg-[#070A11] text-slate-100 flex">
+    <div className="min-h-screen text-slate-100 flex">
       {/* Mobile Sidebar Backdrop */}
       {mobileNavOpen && (
         <div
           onClick={() => setMobileNavOpen(false)}
-          className="fixed inset-0 z-30 bg-black/65 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm lg:hidden"
         />
       )}
 
-      {/* Sticky Full-Height Sidebar (252px Desktop + Mobile Slide-over) */}
+      {/* Sticky Full-Height Sidebar (256px Desktop + Mobile Slide-over) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-[252px] shrink-0 bg-[#0B101B] border-r border-white/[0.07] flex flex-col transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-[256px] shrink-0 bg-[#090D17]/95 backdrop-blur-xl border-r border-white/[0.07] flex flex-col transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         <div className="h-14 px-4 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center shadow-[0_0_16px_rgba(59,130,246,0.35)] shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700 border border-blue-400/40 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_0_20px_rgba(59,130,246,0.4)] shrink-0">
               <Shield className="w-3.5 h-3.5 text-white" />
             </div>
             <span className="font-display text-sm font-bold tracking-tight text-white truncate">
@@ -2546,7 +2564,7 @@ function NexusWorkspace() {
         <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
           {(['operations', 'config'] as const).map((grp) => (
             <div key={grp} className="space-y-1">
-              {grp === 'config' && <div className="mx-2 mb-2 border-t border-white/[0.06]" />}
+              {grp === 'config' && <div className="mx-2 mb-2.5 border-t border-white/[0.06]" />}
               {navItems
                 .filter((item) => item.group === grp)
                 .map((item) => {
@@ -2562,11 +2580,11 @@ function NexusWorkspace() {
                         setSection(item.id);
                         setMobileNavOpen(false);
                       }}
-                      className={`group relative w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                      className={`group relative w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium transition-all duration-150 whitespace-nowrap cursor-pointer ${
                         active
                           ? isAiTab
-                            ? 'bg-violet-500/12 text-violet-200 border border-violet-500/25'
-                            : 'bg-blue-500/12 text-blue-200 border border-blue-500/25'
+                            ? 'bg-gradient-to-r from-violet-500/18 to-violet-500/5 text-violet-100 border border-violet-500/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                            : 'bg-gradient-to-r from-blue-500/18 to-blue-500/5 text-blue-100 border border-blue-500/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
                           : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04] border border-transparent'
                       }`}
                     >
@@ -2583,7 +2601,7 @@ function NexusWorkspace() {
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.id === 'live_browser' && activeSessionsCount > 0 && (
-                        <span className="font-mono text-[10px] text-emerald-400 tabular-nums shrink-0">
+                        <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 font-mono text-[10px] font-semibold text-emerald-300 tabular-nums shrink-0">
                           {activeSessionsCount}
                         </span>
                       )}
@@ -2594,14 +2612,14 @@ function NexusWorkspace() {
           ))}
         </nav>
 
-        <div className="p-3.5 border-t border-white/[0.07] space-y-2 shrink-0 bg-[#090D16]">
-          <div className="px-1 text-[11px] text-slate-400 truncate font-medium">
+        <div className="p-3.5 border-t border-white/[0.07] space-y-2 shrink-0 bg-[#070A12]">
+          <div className="px-2 py-1 rounded-lg bg-white/[0.025] border border-white/[0.05] text-[11px] text-slate-300 truncate font-medium">
             {formatAccountHandle(firebaseUser.email) || firebaseUser.displayName}
           </div>
           <button
             type="button"
             onClick={() => void handleLockVault()}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl nexus-btn-ghost text-xs font-medium text-slate-200 transition-colors cursor-pointer"
           >
             <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span className="truncate">{t.auth.lockVaultBtn}</span>
@@ -2620,41 +2638,57 @@ function NexusWorkspace() {
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Sticky 3-Zone Top Bar */}
-        <header className="sticky top-0 z-30 h-14 flex items-center justify-between gap-4 px-5 sm:px-6 border-b border-white/[0.07] bg-[#070A11]/85 backdrop-blur-md">
+        <header className="sticky top-0 z-30 h-14 flex items-center justify-between gap-4 px-5 sm:px-6 border-b border-white/[0.07] bg-[#060910]/85 backdrop-blur-xl">
           {/* Zone 1: Mobile Menu + Breadcrumb */}
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 rounded-lg bg-[#0D121D] border border-white/[0.08] text-slate-300 cursor-pointer"
+              className="lg:hidden p-2 rounded-lg bg-[#0D121E] border border-white/[0.08] text-slate-300 cursor-pointer"
             >
               <Menu className="w-4 h-4" />
             </button>
             <div className="flex items-center gap-2 text-xs whitespace-nowrap truncate">
-              <span className="text-slate-500 hidden sm:inline">{t.brandName}</span>
+              <span className="text-slate-500 hidden sm:inline font-medium">{t.brandName}</span>
               <span aria-hidden="true" className="text-slate-600 hidden sm:inline">
                 /
               </span>
-              <span className="font-medium text-slate-100">{activeNavLabel}</span>
+              <span className="font-semibold text-white">{activeNavLabel}</span>
             </div>
           </div>
 
-          {/* Zone 2: Trilingual Switcher */}
-          <div className="flex items-center gap-1 p-1 bg-[#0D121D] border border-white/[0.08] rounded-lg shrink-0">
-            {(['uz', 'en', 'ru'] as Language[]).map((lang) => (
-              <button
-                key={lang}
-                type="button"
-                onClick={() => void handleChangeLanguage(lang)}
-                className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  language === lang
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                {lang.toUpperCase()}
-              </button>
-            ))}
+          {/* Zone 2: Speed Badge + Trilingual Switcher */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSection('api_settings')}
+              title={t.automationSettings.speedTitle}
+              className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold tabular-nums transition-colors cursor-pointer ${
+                automationSettings.speedMultiplier >= 4
+                  ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+                  : 'bg-blue-500/12 border-blue-500/30 text-blue-300 hover:bg-blue-500/20'
+              }`}
+            >
+              <Zap className="w-3 h-3 shrink-0" />
+              <span>{automationSettings.speedMultiplier}x</span>
+            </button>
+
+            <div className="flex items-center gap-0.5 p-1 bg-[#0C111C] border border-white/[0.08] rounded-lg shrink-0">
+              {(['uz', 'en', 'ru'] as Language[]).map((lang) => (
+                <button
+                  key={lang}
+                  type="button"
+                  onClick={() => void handleChangeLanguage(lang)}
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    language === lang
+                      ? 'bg-blue-600 text-white shadow-[0_0_10px_rgba(37,99,235,0.4)]'
+                      : 'text-slate-400 hover:text-slate-100'
+                  }`}
+                >
+                  {lang.toUpperCase()}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Zone 3: Split Live Dock Toggle */}
@@ -2664,8 +2698,8 @@ function NexusWorkspace() {
               onClick={() => setSplitDockOpen((v) => !v)}
               className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 splitDockOpen
-                  ? 'bg-violet-600 text-white'
-                  : 'bg-[#0D121D] hover:bg-white/[0.06] border border-white/[0.08] text-slate-200'
+                  ? 'bg-violet-600 text-white shadow-[0_0_16px_rgba(124,58,237,0.45)]'
+                  : 'nexus-btn-ghost text-slate-200'
               }`}
             >
               <Columns2 className="w-3.5 h-3.5" />
@@ -2680,15 +2714,15 @@ function NexusWorkspace() {
         {toast && (
           <div className="px-5 sm:px-6 pt-4 max-w-[1440px] w-full mx-auto">
             <div
-              className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-4 ${
+              className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-4 shadow-lg backdrop-blur-md ${
                 toast.type === 'error'
-                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                  ? 'bg-rose-500/12 border-rose-500/35 text-rose-200'
                   : toast.type === 'success'
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
-                    : 'bg-blue-500/10 border-blue-500/30 text-blue-200'
+                    ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-200'
+                    : 'bg-blue-500/12 border-blue-500/35 text-blue-200'
               }`}
             >
-              <span>{toast.text}</span>
+              <span className="font-medium">{toast.text}</span>
               <button
                 type="button"
                 onClick={() => setToast(null)}
@@ -2711,6 +2745,8 @@ function NexusWorkspace() {
               activities={activities}
               schedulerSettings={schedulerSettings}
               batchJob={batchJob}
+              speedMultiplier={automationSettings.speedMultiplier}
+              onChangeSpeed={handleChangeSpeed}
               onNavigate={setSection}
               onConnectAll={handleConnectAll}
               connectingAll={connectingAll}
@@ -2724,6 +2760,8 @@ function NexusWorkspace() {
               sessions={sessions}
               schedulerSettings={schedulerSettings}
               batchJob={batchJob}
+              speedMultiplier={automationSettings.speedMultiplier}
+              onChangeSpeed={handleChangeSpeed}
               onSaveAccount={handleSaveAccount}
               onBulkSaveAccounts={handleBulkSaveAccounts}
               onSaveScheduler={handleSaveScheduler}
@@ -2764,6 +2802,8 @@ function NexusWorkspace() {
               onInspectLogin={handleInspectLogin}
               onSolveCaptcha={handleSolveCaptcha}
               autoSolveCaptcha={automationSettings.autoSolveCaptcha}
+              speedMultiplier={automationSettings.speedMultiplier}
+              onChangeSpeed={handleChangeSpeed}
               onOpenAutomationSettings={() => setSection('api_settings')}
               onInteract={handleInteractSession}
             />
@@ -2874,6 +2914,8 @@ function NexusWorkspace() {
                 onInspectLogin={handleInspectLogin}
                 onSolveCaptcha={handleSolveCaptcha}
                 autoSolveCaptcha={automationSettings.autoSolveCaptcha}
+                speedMultiplier={automationSettings.speedMultiplier}
+                onChangeSpeed={handleChangeSpeed}
                 onOpenAutomationSettings={() => setSection('api_settings')}
                 onInteract={handleInteractSession}
                 compact

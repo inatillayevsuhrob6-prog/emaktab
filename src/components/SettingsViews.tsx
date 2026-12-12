@@ -13,10 +13,12 @@ import {
   SlidersHorizontal,
   Sparkles,
   Wifi,
+  Zap,
 } from 'lucide-react';
 import type { AutomationSettings, GroqSettings } from '../types/nexus.ts';
 import type { Translations } from '../lib/i18n.ts';
 import { StatusIndicator } from './StatusIndicator.tsx';
+import { SpeedSelector } from './SpeedSelector.tsx';
 
 const AVAILABLE_MODELS = [
   { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B Versatile (128K)' },
@@ -187,7 +189,7 @@ export function ApiSettingsView({
       </div>
 
       {/* Pro AI Auto-CAPTCHA & Execution Engine Panel */}
-      <section className="p-6 rounded-2xl bg-[#0D121D] border border-white/[0.08] space-y-5 shadow-[0_20px_50px_-24px_rgba(0,0,0,0.7)]">
+      <section className="p-6 rounded-2xl nexus-panel space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-white/[0.07]">
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center shrink-0">
@@ -261,8 +263,17 @@ export function ApiSettingsView({
           />
         </div>
 
+        {/* 1x–5x Turbo Speed & Parallel Workers Engine */}
+        <SpeedSelector
+          t={t}
+          variant="full"
+          speedMultiplier={automationSettings.speedMultiplier}
+          disabled={savingAutomation}
+          onChangeSpeed={(lvl) => void handleUpdateAutomation({ speedMultiplier: lvl })}
+        />
+
         {/* Segmented Retry Depth Selector */}
-        <div className="p-4 rounded-xl bg-[#070A11] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-4 rounded-xl bg-[#070A12] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2 text-xs font-semibold text-white">
               <RefreshCw className="w-3.5 h-3.5 text-blue-400 shrink-0" />
@@ -273,7 +284,7 @@ export function ApiSettingsView({
             </p>
           </div>
 
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0D121D] border border-white/[0.08] shrink-0">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0D121E] border border-white/[0.08] shrink-0">
             {[1, 2, 3, 4, 5].map((count) => {
               const active = automationSettings.captchaMaxAttempts === count;
               return (
@@ -308,7 +319,7 @@ export function ApiSettingsView({
 
       <form
         onSubmit={(e) => void handleSave(e)}
-        className="p-6 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-5"
+        className="p-6 rounded-2xl nexus-panel space-y-5"
       >
         <div className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
           {t.apiSettings.optionalGroqTitle}
@@ -496,8 +507,8 @@ export function SecuritySettingsView({
         <p className="text-sm text-slate-400 mt-1">{t.securitySettings.subtitle}</p>
       </div>
 
-      {/* Quick Auto-CAPTCHA Verification Switch accessible right inside Security Settings */}
-      <div className="p-5 rounded-2xl bg-[#0D121D] border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Quick Auto-CAPTCHA & Speed Engine Switch accessible right inside Security Settings */}
+      <div className="p-5 rounded-2xl nexus-panel flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <Sparkles className="w-4 h-4 text-blue-400 shrink-0" />
@@ -512,6 +523,10 @@ export function SecuritySettingsView({
                   : t.automationSettings.manualStatus
               }
             />
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/12 border border-blue-500/30 font-mono text-[11px] font-semibold text-blue-300 tabular-nums">
+              <Zap className="w-3 h-3" />
+              <span>{automationSettings.speedMultiplier}x</span>
+            </span>
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">
             {t.automationSettings.autoSolveDesc}
@@ -552,7 +567,7 @@ export function SecuritySettingsView({
           <button
             type="button"
             onClick={onOpenApiSettings}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg nexus-btn-ghost text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-blue-400" />
             <span>{t.automationSettings.shortcutBtn}</span>
@@ -564,7 +579,7 @@ export function SecuritySettingsView({
         {/* Left: Change Passphrase */}
         <form
           onSubmit={(e) => void handlePassUpdate(e)}
-          className="lg:col-span-7 p-6 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-4"
+          className="lg:col-span-7 p-6 rounded-2xl nexus-panel space-y-4"
         >
           <h2 className="font-display text-base font-semibold text-white">
             {t.securitySettings.changePassphraseTitle}
@@ -633,7 +648,7 @@ export function SecuritySettingsView({
 
         {/* Right: Session Timeout & Active Controls */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="p-6 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-4">
+          <div className="p-6 rounded-2xl nexus-panel space-y-4">
             <h2 className="font-display text-base font-semibold text-white">
               {t.securitySettings.sessionTimeoutTitle}
             </h2>
@@ -648,8 +663,8 @@ export function SecuritySettingsView({
                   onClick={() => void onUpdateTimeout(mins)}
                   className={`py-2 px-3 rounded-lg text-xs font-mono font-medium transition-colors cursor-pointer ${
                     sessionTimeoutMinutes === mins
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-[#070A11] border border-white/[0.08] text-slate-300 hover:text-white'
+                      ? 'bg-blue-600 text-white shadow-[0_0_12px_rgba(37,99,235,0.4)]'
+                      : 'bg-[#070A12] border border-white/[0.08] text-slate-300 hover:text-white'
                   }`}
                 >
                   {mins} {t.securitySettings.minutesUnit}
@@ -677,7 +692,7 @@ export function SecuritySettingsView({
             </div>
           </div>
 
-          <div className="p-6 rounded-2xl bg-[#0D121D] border border-white/[0.07] space-y-3">
+          <div className="p-6 rounded-2xl nexus-panel space-y-3">
             <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold">
               <ShieldCheck className="w-4 h-4" />
               <span>{t.securitySettings.isolationTitle}</span>
