@@ -171,11 +171,24 @@ function resolveChromiumExecutablePath(): string | undefined {
   return undefined;
 }
 
+export const BROWSER_VIEWPORT_WIDTH = 1120;
+export const BROWSER_VIEWPORT_HEIGHT = 680;
+
+type CaptchaSolverFn = (
+  imageBase64: string,
+  mimeType: string,
+) => Promise<{ code: string; confidence: string; error?: string }>;
+
 class BrowserSessionManager extends EventEmitter {
   private browser: Browser | null = null;
   private browserLaunchPromise: Promise<Browser> | null = null;
   private sessions = new Map<string, ManagedSession>();
   private sseSubscriberCounts = new Map<string, number>();
+  private captchaSolver: CaptchaSolverFn | null = null;
+
+  public setCaptchaSolver(solver: CaptchaSolverFn): void {
+    this.captchaSolver = solver;
+  }
 
   private sessionKey(uid: string, accountId: string): string {
     return `${uid}::${accountId}`;
@@ -192,10 +205,14 @@ class BrowserSessionManager extends EventEmitter {
       '--no-sandbox',
       '--disable-setuid-sandbox',
       '--disable-dev-shm-usage',
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-      '--ignore-gpu-blocklist',
+      '--disable-gpu',
+      '--disable-extensions',
+      '--disable-background-networking',
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--disable-sync',
+      '--no-first-run',
+      '--mute-audio',
     ];
 
     this.browserLaunchPromise = (async () => {
@@ -332,7 +349,12 @@ class BrowserSessionManager extends EventEmitter {
     try {
       session.currentUrl = session.page.url();
       session.pageTitle = await session.page.title().catch(() => '');
-      const buf = await session.page.screenshot({ type: 'jpeg', quality: 58, timeout: 4500 });
+      const buf = await session.page.screenshot({
+        type: 'jpeg',
+        quality: 46,
+        animations: 'disabled',
+        timeout: 9000,
+      });
       session.frameDataUrl = `data:image/jpeg;base64,${buf.toString('base64')}`;
       session.frameUpdatedAt = new Date().toISOString();
       this.emitSessionUpdate(session);
@@ -358,17 +380,28 @@ class BrowserSessionManager extends EventEmitter {
 
     const browser = await this.ensureBrowser();
     const context = await browser.newContext({
-      viewport: { width: 1280, height: 780 },
+      viewport: { width: BROWSER_VIEWPORT_WIDTH, height: BROWSER_VIEWPORT_HEIGHT },
       locale: 'uz-UZ',
       userAgent:
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     });
 
-    // Block heavy external analytics/chat trackers so pages become interactive quickly
-    await context.route(
-      /mc\.yandex|yandex\.ru\/metrika|google-analytics\.com|googletagmanager\.com|doubleclick\.net|jivosite|carrotquest|vk\.com\/rtrg|facebook\.net|amplitude\.com/i,
-      (route) => route.abort().catch(() => {}),
-    );
+    // Block heavy trackers, video/audio, and fonts so eMaktab loads fast on Render/server CPUs
+    await context.route('**/*', (route) => {
+      const req = route.request();
+      const resourceType = req.resourceType();
+      const url = req.url();
+      if (
+        resourceType === 'media' ||
+        resourceType === 'font' ||
+        /mc\.yandex|yandex\.ru\/metrika|google-analytics\.com|googletagmanager\.com|doubleclick\.net|jivosite|carrotquest|vk\.com\/rtrg|facebook\.net|amplitude\.com|sentry\.io|youtube\.com/i.test(
+          url,
+        )
+      ) {
+        return route.abort().catch(() => {});
+      }
+      return route.continue().catch(() => {});
+    });
 
     const page = await context.newPage();
 
@@ -413,12 +446,189 @@ class BrowserSessionManager extends EventEmitter {
 
     session.captureTimer = setInterval(() => {
       void this.captureFrame(session, false);
-    }, 550);
+    }, 1000);
 
     this.sessions.set(key, session);
     this.pushTimeline(session, 'info', 'Created isolated Chromium BrowserContext.');
     this.emitSessionUpdate(session);
     return session;
+  }
+
+  private async captureCaptchaImageBase64(session: ManagedSession): Promise<string | null> {
+    if (session.page.isClosed()) return null;
+    try {
+      const explicitImg = session.page
+        .locator(
+          'img[src*="captcha" i], img[id*="captcha" i], img[class*="captcha" i], [class*="captcha" i] img',
+        )
+        .first();
+      if ((await explicitImg.count()) > 0 && (await explicitImg.isVisible())) {
+        const buf = await explicitImg.screenshot({ type: 'png', timeout: 4000 });
+        return buf.toString('base64');
+      }
+
+      // Locate nearest visible image above/next to Captcha.Input
+      const clipRect = await session.page.evaluate(() => {
+        const input = document.querySelector<HTMLElement>('input[name="Captcha.Input"]');
+        if (!input) return null;
+        const ir = input.getBoundingClientRect();
+        const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('img')).filter((img) => {
+          const r = img.getBoundingClientRect();
+          return (
+            r.width >= 60 &&
+            r.width <= 420 &&
+            r.height >= 24 &&
+            r.height <= 180 &&
+            Math.abs(r.top - ir.top) <= 180
+          );
+        });
+        if (imgs.length > 0) {
+          imgs.sort(
+            (a, b) =>
+              Math.abs(a.getBoundingClientRect().top - ir.top) -
+              Math.abs(b.getBoundingClientRect().top - ir.top),
+          );
+          const r = imgs[0].getBoundingClientRect();
+          return {
+            x: Math.max(0, Math.floor(r.left - 4)),
+            y: Math.max(0, Math.floor(r.top - 4)),
+            width: Math.ceil(r.width + 8),
+            height: Math.ceil(r.height + 8),
+          };
+        }
+        return {
+          x: Math.max(0, Math.floor(ir.left - 24)),
+          y: Math.max(0, Math.floor(ir.top - 140)),
+          width: 340,
+          height: 200,
+        };
+      });
+
+      if (clipRect && clipRect.width > 10 && clipRect.height > 10) {
+        const buf = await session.page.screenshot({
+          type: 'png',
+          clip: clipRect,
+          timeout: 4500,
+        });
+        return buf.toString('base64');
+      }
+
+      const fullBuf = await session.page.screenshot({ type: 'png', timeout: 5000 });
+      return fullBuf.toString('base64');
+    } catch {
+      return null;
+    }
+  }
+
+  private async trySolveCaptchaWithAi(
+    session: ManagedSession,
+    username?: string,
+    password?: string,
+  ): Promise<boolean> {
+    if (session.page.isClosed()) return false;
+    if (!this.captchaSolver) return false;
+
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const captchaInput = session.page.locator('input[name="Captcha.Input"]');
+      const visible = (await captchaInput.count()) > 0 && (await captchaInput.isVisible());
+      if (!visible) return true;
+
+      session.currentOperation = `AI tasdiq kodini o‘qimoqda (${attempt}/2)...`;
+      this.pushTimeline(
+        session,
+        'action',
+        `Reading eMaktab CAPTCHA verification code with AI (attempt ${attempt}/2).`,
+      );
+      this.emitSessionUpdate(session);
+
+      const imgBase64 = await this.captureCaptchaImageBase64(session);
+      if (!imgBase64) break;
+
+      const result = await this.captchaSolver(imgBase64, 'image/png').catch(() => ({
+        code: '',
+        confidence: 'none',
+        error: 'AI CAPTCHA solver error',
+      }));
+
+      if (!result.code) {
+        this.pushTimeline(
+          session,
+          'warning',
+          result.error || 'AI could not read CAPTCHA image clearly.',
+        );
+        continue;
+      }
+
+      // Ensure login & password fields remain populated if eMaktab cleared them after reload
+      if (username && password) {
+        const loginLoc = session.page.locator('input[name="login"]').first();
+        const passLoc = session.page.locator('input[name="password"]').first();
+        const curUser = await loginLoc.inputValue().catch(() => '');
+        const curPass = await passLoc.inputValue().catch(() => '');
+        if (!curUser) await loginLoc.fill(username).catch(() => {});
+        if (!curPass) await passLoc.fill(password).catch(() => {});
+      }
+
+      await captchaInput.fill(result.code);
+      this.pushTimeline(
+        session,
+        'info',
+        `AI entered verification code "${result.code}" (${result.confidence}) and is submitting.`,
+      );
+      await this.captureFrame(session, true);
+
+      const submitBtn = session.page
+        .locator('input[type="submit"].login__submit, button[type="submit"]')
+        .first();
+      await Promise.all([
+        session.page
+          .waitForURL((u) => !u.href.includes('login.emaktab.uz'), { timeout: 9000 })
+          .catch(() => {}),
+        submitBtn.click(),
+      ]);
+
+      await session.page
+        .waitForFunction(
+          () => {
+            const hasNav =
+              document.querySelectorAll(
+                'a[href*="marks"], a[href*="diary"], a[href*="kundalik"], a[href*="schedule"], a[href*="lessons"], a[href*="schools"]',
+              ).length > 0;
+            const bodyLen = (document.body?.innerText || '').trim().length;
+            return (
+              (hasNav && bodyLen > 120) ||
+              Boolean(
+                document.querySelector(
+                  'input[name="Captcha.Input"], .field-validation-error, .validation-summary-errors',
+                ),
+              )
+            );
+          },
+          undefined,
+          { timeout: 6500 },
+        )
+        .catch(() => {});
+      await session.page.waitForTimeout(350);
+      await this.evaluateAuthState(session);
+      await this.captureFrame(session, true);
+
+      if (session.status === 'connected') {
+        return true;
+      }
+    }
+
+    return session.status === 'connected';
+  }
+
+  public async solveActiveCaptcha(uid: string, accountId: string): Promise<SessionSnapshot | null> {
+    const session = this.sessions.get(this.sessionKey(uid, accountId));
+    if (!session || session.page.isClosed()) return null;
+    const solved = await this.trySolveCaptchaWithAi(session);
+    if (solved && session.status === 'connected') {
+      await this.inspectPortalLoginActivity(session);
+      await this.browseGradesSequence(session);
+    }
+    return this.toSnapshot(session);
   }
 
   public async connectAccount(params: {
@@ -444,7 +654,8 @@ class BrowserSessionManager extends EventEmitter {
 
       const loginLocator = session.page.locator('input[name="login"]');
       const passLocator = session.page.locator('input[name="password"]');
-      await loginLocator.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+      await loginLocator.waitFor({ state: 'visible', timeout: 4500 }).catch(() => {});
+      await this.captureFrame(session, true);
 
       if ((await loginLocator.count()) === 0 || (await passLocator.count()) === 0) {
         const curUrl = session.page.url();
@@ -467,51 +678,74 @@ class BrowserSessionManager extends EventEmitter {
       this.pushTimeline(session, 'action', `Filling username "${params.username}" into login form.`);
       await loginLocator.fill(params.username);
       await passLocator.fill(params.password);
-      void this.captureFrame(session, false);
+      await this.captureFrame(session, true);
 
-      // Check whether CAPTCHA is visible BEFORE submitting — never bypass!
+      // Check whether CAPTCHA is visible BEFORE submitting — try AI solver automatically!
       const captchaInput = session.page.locator('input[name="Captcha.Input"]');
       const captchaVisible = (await captchaInput.count()) > 0 && (await captchaInput.isVisible());
 
       if (captchaVisible) {
-        session.status = 'requires_action';
-        session.currentOperation = 'CAPTCHA verification required — complete on Live Browser view';
-        this.pushTimeline(
+        const solvedByAi = await this.trySolveCaptchaWithAi(
           session,
-          'warning',
-          'eMaktab requires CAPTCHA verification. Waiting for user interaction on live viewport.',
+          params.username,
+          params.password,
         );
+        if (!solvedByAi && (session.status as SessionConnectionStatus) !== 'connected') {
+          session.status = 'requires_action';
+          session.currentOperation = 'CAPTCHA verification required — complete on Live Browser view';
+          this.pushTimeline(
+            session,
+            'warning',
+            'eMaktab requires CAPTCHA verification. Waiting for user interaction on live viewport.',
+          );
+          await this.captureFrame(session, true);
+          return this.toSnapshot(session);
+        }
+      } else {
+        session.currentOperation = 'Submitting login form to eMaktab';
+        this.pushTimeline(session, 'action', 'Submitting authentication form.');
+        const submitBtn = session.page
+          .locator('input[type="submit"].login__submit, button[type="submit"]')
+          .first();
+        await Promise.all([
+          session.page
+            .waitForURL((u) => !u.href.includes('login.emaktab.uz'), { timeout: 9000 })
+            .catch(() => {}),
+          submitBtn.click(),
+        ]);
+
+        await session.page
+          .waitForFunction(
+            () => {
+              const hasNav =
+                document.querySelectorAll(
+                  'a[href*="marks"], a[href*="diary"], a[href*="kundalik"], a[href*="schedule"], a[href*="lessons"], a[href*="schools"]',
+                ).length > 0;
+              const bodyLen = (document.body?.innerText || '').trim().length;
+              return (
+                (hasNav && bodyLen > 120) ||
+                Boolean(
+                  document.querySelector(
+                    'input[name="Captcha.Input"], .field-validation-error, .validation-summary-errors',
+                  ),
+                )
+              );
+            },
+            undefined,
+            { timeout: 6500 },
+          )
+          .catch(() => {});
+        await session.page.waitForTimeout(350);
+        await this.evaluateAuthState(session);
         await this.captureFrame(session, true);
-        return this.toSnapshot(session);
+
+        // If eMaktab challenged with CAPTCHA right after submitting, try solving automatically with AI
+        const postCaptchaVisible =
+          (await captchaInput.count()) > 0 && (await captchaInput.isVisible());
+        if ((session.status as SessionConnectionStatus) !== 'connected' && postCaptchaVisible) {
+          await this.trySolveCaptchaWithAi(session, params.username, params.password);
+        }
       }
-
-      session.currentOperation = 'Submitting login form to eMaktab';
-      this.pushTimeline(session, 'action', 'Submitting authentication form.');
-      const submitBtn = session.page.locator('input[type="submit"].login__submit, button[type="submit"]').first();
-      await Promise.all([
-        session.page
-          .waitForURL((u) => !u.href.includes('login.emaktab.uz'), { timeout: 9000 })
-          .catch(() => {}),
-        submitBtn.click(),
-      ]);
-
-      await session.page
-        .waitForFunction(
-          () => {
-            const hasNav =
-              document.querySelectorAll(
-                'a[href*="marks"], a[href*="diary"], a[href*="kundalik"], a[href*="schedule"], a[href*="lessons"], a[href*="schools"]',
-              ).length > 0;
-            const bodyLen = (document.body?.innerText || '').trim().length;
-            return (hasNav && bodyLen > 120) || Boolean(document.querySelector('input[name="Captcha.Input"], .field-validation-error, .validation-summary-errors'));
-          },
-          undefined,
-          { timeout: 6500 },
-        )
-        .catch(() => {});
-      await session.page.waitForTimeout(450);
-      await this.evaluateAuthState(session);
-      await this.captureFrame(session, true);
 
       // Fast portal last-login / mobile-device inspection + grades browsing sequence
       if ((session.status as SessionConnectionStatus) === 'connected') {
@@ -1269,13 +1503,13 @@ class BrowserSessionManager extends EventEmitter {
           discoveredUrls.add(`${window.location.origin}${p}`);
         }
 
-        const urlsToProbe = Array.from(discoveredUrls).slice(0, probeDeep ? 7 : 4);
+        const urlsToProbe = Array.from(discoveredUrls).slice(0, probeDeep ? 6 : 2);
 
         const fetchResults = await Promise.all(
           urlsToProbe.map(async (targetUrl) => {
             try {
               const ctrl = new AbortController();
-              const timer = setTimeout(() => ctrl.abort(), probeDeep ? 3000 : 1800);
+              const timer = setTimeout(() => ctrl.abort(), probeDeep ? 2800 : 1200);
               const res = await fetch(targetUrl, {
                 credentials: 'include',
                 signal: ctrl.signal,
@@ -1573,8 +1807,8 @@ class BrowserSessionManager extends EventEmitter {
   ): Promise<SessionSnapshot | null> {
     const session = this.sessions.get(this.sessionKey(uid, accountId));
     if (!session || session.page.isClosed()) return null;
-    const clampedX = Math.max(0, Math.min(1280, Math.round(x)));
-    const clampedY = Math.max(0, Math.min(780, Math.round(y)));
+    const clampedX = Math.max(0, Math.min(BROWSER_VIEWPORT_WIDTH, Math.round(x)));
+    const clampedY = Math.max(0, Math.min(BROWSER_VIEWPORT_HEIGHT, Math.round(y)));
     await session.page.mouse.click(clampedX, clampedY);
     this.pushTimeline(session, 'action', `Clicked viewport at (${clampedX}, ${clampedY}).`);
     await session.page.waitForTimeout(700);

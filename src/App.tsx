@@ -987,6 +987,52 @@ function NexusWorkspace() {
     };
   }, [firebaseUser, vaultUnlocked, showToast, recordAudit, t.securitySettings.vaultLockedBanner, t.scheduler.title, t.statuses.connected]);
 
+  // Fallback snapshot sync while waiting for initial browser frame (e.g., if proxy buffers SSE)
+  const selectedLiveSession = selectedBrowserAccountId
+    ? sessions[selectedBrowserAccountId]
+    : undefined;
+  const waitingForInitialFrame = Boolean(
+    firebaseUser &&
+      vaultUnlocked &&
+      (section === 'live_browser' || splitDockOpen) &&
+      selectedLiveSession &&
+      (selectedLiveSession.status === 'connecting' ||
+        selectedLiveSession.status === 'requires_action') &&
+      !selectedLiveSession.frameDataUrl,
+  );
+
+  useEffect(() => {
+    if (!waitingForInitialFrame) return;
+    let cancelled = false;
+
+    const syncSnapshots = async () => {
+      try {
+        const res = await authFetch('/api/sessions');
+        if (!res.ok || cancelled) return;
+        const data = await readJsonSafe<{ sessions?: SessionSnapshot[] }>(res);
+        if (!cancelled && Array.isArray(data.sessions) && data.sessions.length > 0) {
+          setSessions((prev) => {
+            const next = { ...prev };
+            for (const s of data.sessions!) {
+              next[s.accountId] = s;
+            }
+            return next;
+          });
+        }
+      } catch {
+        // Ignore transient polling error
+      }
+    };
+
+    const timer = setInterval(() => {
+      void syncSnapshots();
+    }, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [waitingForInitialFrame]);
+
   // ============================================================================
   // Auth & Vault Handlers
   // ============================================================================
@@ -2415,6 +2461,35 @@ function NexusWorkspace() {
                   }
                 }
               }}
+              onSolveCaptcha={async (id) => {
+                const res = await authFetch(`/api/sessions/${id}/solve-captcha`, {
+                  method: 'POST',
+                });
+                if (res.status === 404) {
+                  const acc = accounts.find((a) => a.id === id);
+                  if (acc && acc.rememberAccount && acc.encryptedPassword !== 'ephemeral') {
+                    await handleConnectAccount(acc);
+                    return;
+                  }
+                  setSessions((prev) => {
+                    const next = { ...prev };
+                    delete next[id];
+                    return next;
+                  });
+                  showToast('info', t.liveBrowser.noActiveDesc);
+                  return;
+                }
+                const payload = await readJsonSafe<{ session?: SessionSnapshot; error?: string }>(
+                  res,
+                );
+                if (!res.ok) {
+                  showToast('error', payload.error || 'AI verification check failed.');
+                  return;
+                }
+                if (payload.session) {
+                  setSessions((prev) => ({ ...prev, [id]: payload.session! }));
+                }
+              }}
               onInteract={async (id, payload) => {
                 const res = await authFetch(`/api/sessions/${id}/interact`, {
                   method: 'POST',
@@ -2564,6 +2639,15 @@ function NexusWorkspace() {
                 }}
                 onInspectLogin={async (id) => {
                   const res = await authFetch(`/api/sessions/${id}/inspect-login`, {
+                    method: 'POST',
+                  });
+                  const payload = await readJsonSafe<{ session?: SessionSnapshot }>(res);
+                  if (res.ok && payload.session) {
+                    setSessions((prev) => ({ ...prev, [id]: payload.session! }));
+                  }
+                }}
+                onSolveCaptcha={async (id) => {
+                  const res = await authFetch(`/api/sessions/${id}/solve-captcha`, {
                     method: 'POST',
                   });
                   const payload = await readJsonSafe<{ session?: SessionSnapshot }>(res);

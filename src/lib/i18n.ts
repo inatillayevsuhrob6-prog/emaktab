@@ -226,6 +226,7 @@ export interface Translations {
     sendText: string;
     sendWithEnter: string;
     captchaBanner: string;
+    solveCaptchaBtn: string;
     frameWaiting: string;
     batchStripTitle: string;
   };
@@ -548,6 +549,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       sendText: 'Yuborish',
       sendWithEnter: 'Yuborish + Enter',
       captchaBanner: 'eMaktab qo‘shimcha xavfsizlik tekshiruvi (CAPTCHA yoki 2FA) talab qilmoqda. Tekshiruvni quyidagi haqiqiy oynada yakunlang.',
+      solveCaptchaBtn: 'AI bilan kodni o‘qish',
       frameWaiting: 'Brauzer tasviri kutilmoqda...',
       batchStripTitle: 'Hisoblar jonli navbati (ko‘rish uchun bosing)',
     },
@@ -879,6 +881,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       sendText: 'Send Input',
       sendWithEnter: 'Send + Enter',
       captchaBanner: 'eMaktab requires additional verification (CAPTCHA or 2FA). Complete it directly in the real browser viewport below.',
+      solveCaptchaBtn: 'Read Code with AI',
       frameWaiting: 'Waiting for live viewport frame...',
       batchStripTitle: 'Batch Account Queue (click any student to view screen)',
     },
@@ -1210,6 +1213,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       sendText: 'Отправить',
       sendWithEnter: 'Отправить + Enter',
       captchaBanner: 'eMaktab требует дополнительную проверку (CAPTCHA или 2FA). Завершите её в окне реального браузера ниже.',
+      solveCaptchaBtn: 'Распознать код ИИ',
       frameWaiting: 'Ожидание кадра браузера...',
       batchStripTitle: 'Очередь аккаунтов (нажмите для просмотра экрана)',
     },

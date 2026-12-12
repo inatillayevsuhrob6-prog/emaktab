@@ -85,6 +85,83 @@ export function isBuiltInGeminiConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY?.trim());
 }
 
+export async function readVerificationCodeWithGemini(
+  imageBase64: string,
+  mimeType = 'image/png',
+): Promise<{ code: string; confidence: string; error?: string }> {
+  const ai = getGeminiClient();
+  if (!ai) {
+    return {
+      code: '',
+      confidence: 'none',
+      error: 'GEMINI_API_KEY is not configured on the server.',
+    };
+  }
+
+  const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '').trim();
+  if (!cleanBase64) {
+    return { code: '', confidence: 'none', error: 'Empty verification image.' };
+  }
+
+  for (const modelName of [BUILT_IN_GEMINI_MODEL, BUILT_IN_GEMINI_FALLBACK_MODEL]) {
+    try {
+      const response = await ai.models.generateContent({
+        model: modelName,
+        contents: {
+          parts: [
+            {
+              inlineData: {
+                mimeType,
+                data: cleanBase64,
+              },
+            },
+            {
+              text: 'Read the verification / CAPTCHA code shown in this eMaktab login image. Focus strictly on the main distorted letters/digits of the security code, ignore background noise lines/dots, and return ONLY the exact characters with no spaces.',
+            },
+          ],
+        },
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              code: {
+                type: Type.STRING,
+                description: 'Exact alphanumeric verification code characters without spaces.',
+              },
+              confidence: {
+                type: Type.STRING,
+                description: 'high, medium, or low',
+              },
+            },
+            required: ['code', 'confidence'],
+          },
+        },
+      });
+
+      const raw = (response.text || '').trim();
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as { code?: string; confidence?: string };
+      const cleanedCode = (parsed.code || '').replace(/[^a-zA-Z0-9]/g, '').trim();
+      if (cleanedCode.length >= 2 && cleanedCode.length <= 12) {
+        return {
+          code: cleanedCode,
+          confidence: parsed.confidence || 'medium',
+        };
+      }
+    } catch {
+      // Try fallback model
+    }
+  }
+
+  return {
+    code: '',
+    confidence: 'low',
+    error: 'AI could not confidently read the verification code.',
+  };
+}
+
 function buildPlannerSystemPrompt(language: 'uz' | 'en' | 'ru'): string {
   const langInstruction =
     language === 'uz'

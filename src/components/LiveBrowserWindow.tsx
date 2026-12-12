@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Send,
   Smartphone,
+  Sparkles,
   Square,
 } from 'lucide-react';
 import type { BatchLoginJob, EmaktabAccount, SessionSnapshot } from '../types/nexus.ts';
@@ -38,6 +39,7 @@ interface LiveBrowserWindowProps {
   onReloadSession: (accountId: string) => Promise<void>;
   onBrowseGrades?: (accountId: string) => Promise<void>;
   onInspectLogin?: (accountId: string) => Promise<void>;
+  onSolveCaptcha?: (accountId: string) => Promise<void>;
   onInteract: (
     accountId: string,
     payload: {
@@ -72,6 +74,7 @@ export function LiveBrowserWindow({
   onReloadSession,
   onBrowseGrades,
   onInspectLogin,
+  onSolveCaptcha,
   onInteract,
   compact = false,
 }: LiveBrowserWindowProps) {
@@ -81,6 +84,7 @@ export function LiveBrowserWindow({
   const [starting, setStarting] = useState(false);
   const [inspectingLogin, setInspectingLogin] = useState(false);
   const [browsingGrades, setBrowsingGrades] = useState(false);
+  const [solvingCaptcha, setSolvingCaptcha] = useState(false);
 
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId) || accounts[0] || null;
   const session = selectedAccount ? sessions[selectedAccount.id] : undefined;
@@ -93,8 +97,8 @@ export function LiveBrowserWindow({
     if (!selectedAccount || !imgRef.current || !isInteractiveContext) return;
     const rect = imgRef.current.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const scaleX = 1280 / rect.width;
-    const scaleY = 780 / rect.height;
+    const scaleX = 1120 / rect.width;
+    const scaleY = 680 / rect.height;
     const x = (e.clientX - rect.left) * scaleX;
     const y = (e.clientY - rect.top) * scaleY;
     await onInteract(selectedAccount.id, { type: 'click', x, y });
@@ -542,9 +546,33 @@ export function LiveBrowserWindow({
 
       {/* CAPTCHA / 2FA Action Alert */}
       {status === 'requires_action' && (
-        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-3 text-xs text-amber-200">
-          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-          <span>{t.liveBrowser.captchaBanner}</span>
+        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-200">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <span>{t.liveBrowser.captchaBanner}</span>
+          </div>
+          {onSolveCaptcha && selectedAccount && (
+            <button
+              type="button"
+              disabled={solvingCaptcha}
+              onClick={async () => {
+                setSolvingCaptcha(true);
+                try {
+                  await onSolveCaptcha(selectedAccount.id);
+                } finally {
+                  setSolvingCaptcha(false);
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-xs font-semibold text-slate-950 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {solvingCaptcha ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              <span>{t.liveBrowser.solveCaptchaBtn}</span>
+            </button>
+          )}
         </div>
       )}
 

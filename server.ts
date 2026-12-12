@@ -31,6 +31,7 @@ import {
   generateCompletionReport,
   generateExecutionPlan,
   isBuiltInGeminiConfigured,
+  readVerificationCodeWithGemini,
   testGroqConnection,
   type SafeActionType,
 } from './src/server/groqService.ts';
@@ -71,6 +72,7 @@ function sendSseEvent(uid: string, eventName: string, payload: unknown): void {
 }
 
 browserManager.on('update', () => {});
+browserManager.setCaptchaSolver(readVerificationCodeWithGemini);
 const attachedUidListeners = new Set<string>();
 
 function ensureBrowserListenerForUser(uid: string): void {
@@ -704,8 +706,16 @@ async function runExecutionSteps(
 }
 
 // ============================================================================
-// Vault & Security API Routes
+// Health & Vault Security API Routes
 // ============================================================================
+app.get('/api/health', (_req, res) => {
+  res.json({
+    ok: true,
+    builtInAi: isBuiltInGeminiConfigured(),
+    uptimeSec: Math.round(process.uptime()),
+  });
+});
+
 app.get('/api/vault/status', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
   const uid = req.user!.uid;
   const session = getVaultSession(uid);
@@ -1059,6 +1069,7 @@ app.get('/api/sessions/stream', requireFirebaseAuth, (req: AuthenticatedRequest,
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
 
   ensureBrowserListenerForUser(uid);
@@ -1365,6 +1376,21 @@ app.post('/api/sessions/:accountId/browse-grades', requireFirebaseAuth, async (r
   } catch (err) {
     res.status(500).json({
       error: err instanceof Error ? err.message : 'Failed to browse student grades.',
+    });
+  }
+});
+
+app.post('/api/sessions/:accountId/solve-captcha', requireFirebaseAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const snap = await browserManager.solveActiveCaptcha(req.user!.uid, String(req.params.accountId));
+    if (!snap) {
+      res.status(404).json({ error: 'No active session found for this account.' });
+      return;
+    }
+    res.json({ session: snap });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to solve verification code with AI.',
     });
   }
 });
