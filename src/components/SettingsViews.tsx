@@ -6,7 +6,6 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
-  Lock,
   LogOut,
   RefreshCw,
   ShieldCheck,
@@ -49,13 +48,13 @@ function ProSwitchRow({
     <div
       className={`p-4 rounded-xl border transition-colors flex items-start justify-between gap-4 ${
         highlighted && checked
-          ? 'bg-blue-500/[0.06] border-blue-500/30'
-          : 'bg-[#070A11] border-white/[0.07] hover:border-white/[0.12]'
+          ? 'bg-blue-50/80 border-blue-200'
+          : 'bg-slate-50 border-slate-200 hover:border-slate-300'
       }`}
     >
       <div className="space-y-1 min-w-0">
-        <div className="text-xs font-semibold text-white">{label}</div>
-        <p className="text-[11px] text-slate-400 leading-relaxed">{description}</p>
+        <div className="text-xs font-semibold text-slate-900">{label}</div>
+        <p className="text-[11px] text-slate-600 leading-relaxed">{description}</p>
       </div>
       <button
         type="button"
@@ -66,12 +65,12 @@ function ProSwitchRow({
         onClick={onToggle}
         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-200 cursor-pointer disabled:opacity-50 ${
           checked
-            ? 'bg-blue-600 border-blue-400/50 shadow-[0_0_16px_rgba(37,99,235,0.4)]'
-            : 'bg-slate-800 border-white/[0.12]'
+            ? 'bg-blue-600 border-blue-600 shadow-xs'
+            : 'bg-slate-300 border-slate-300'
         }`}
       >
         <span
-          className={`inline-block h-4 w-4 rounded-full bg-white transition-transform duration-200 ${
+          className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${
             checked ? 'translate-x-6' : 'translate-x-1'
           }`}
         />
@@ -182,24 +181,24 @@ export function ApiSettingsView({
   return (
     <div className="space-y-6 max-w-3xl">
       <div>
-        <h1 className="font-display text-2xl font-bold text-white tracking-tight">
+        <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
           {t.apiSettings.title}
         </h1>
-        <p className="text-sm text-slate-400 mt-1">{t.apiSettings.subtitle}</p>
+        <p className="text-sm text-slate-600 mt-1">{t.apiSettings.subtitle}</p>
       </div>
 
       {/* Pro AI Auto-CAPTCHA & Execution Engine Panel */}
       <section className="p-6 rounded-2xl nexus-panel space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-white/[0.07]">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200">
           <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4 text-blue-400" />
+            <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4 text-blue-600" />
             </div>
             <div>
-              <h2 className="font-display text-base font-semibold text-white">
+              <h2 className="font-display text-base font-semibold text-slate-900">
                 {t.automationSettings.title}
               </h2>
-              <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
                 {t.automationSettings.subtitle}
               </p>
             </div>
@@ -214,9 +213,9 @@ export function ApiSettingsView({
                   : t.automationSettings.manualStatus
               }
             />
-            {savingAutomation && <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />}
+            {savingAutomation && <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />}
             {!savingAutomation && automationSaved && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
                 <Check className="w-3.5 h-3.5" />
                 <span>{t.automationSettings.savedToast}</span>
               </span>
@@ -273,18 +272,18 @@ export function ApiSettingsView({
         />
 
         {/* Segmented Retry Depth Selector */}
-        <div className="p-4 rounded-xl bg-[#070A12] border border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2 text-xs font-semibold text-white">
-              <RefreshCw className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+              <RefreshCw className="w-3.5 h-3.5 text-blue-600 shrink-0" />
               <span>{t.automationSettings.maxAttemptsTitle}</span>
             </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
+            <p className="text-[11px] text-slate-600 leading-relaxed">
               {t.automationSettings.maxAttemptsDesc}
             </p>
           </div>
 
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0D121E] border border-white/[0.08] shrink-0">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shrink-0">
             {[1, 2, 3, 4, 5].map((count) => {
               const active = automationSettings.captchaMaxAttempts === count;
               return (
@@ -295,8 +294,8 @@ export function ApiSettingsView({
                   onClick={() => void handleUpdateAutomation({ captchaMaxAttempts: count })}
                   className={`px-3 py-1.5 rounded-lg text-xs font-mono font-semibold tabular-nums transition-colors cursor-pointer ${
                     active
-                      ? 'bg-blue-600 text-white shadow-[0_0_12px_rgba(37,99,235,0.4)]'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                   }`}
                 >
                   {count}x
@@ -308,11 +307,11 @@ export function ApiSettingsView({
       </section>
 
       {hasBuiltInAi && (
-        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-3">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-3">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
           <div className="space-y-1 text-xs">
-            <div className="font-semibold text-emerald-300">{t.apiSettings.builtInActiveBadge}</div>
-            <p className="text-slate-300 leading-relaxed">{t.apiSettings.builtInActiveDesc}</p>
+            <div className="font-semibold text-emerald-900">{t.apiSettings.builtInActiveBadge}</div>
+            <p className="text-emerald-800 leading-relaxed">{t.apiSettings.builtInActiveDesc}</p>
           </div>
         </div>
       )}
@@ -321,12 +320,12 @@ export function ApiSettingsView({
         onSubmit={(e) => void handleSave(e)}
         className="p-6 rounded-2xl nexus-panel space-y-5"
       >
-        <div className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+        <div className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
           {t.apiSettings.optionalGroqTitle}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/[0.07]">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200">
           <div className="space-y-1">
-            <div className="text-xs text-slate-400">{t.apiSettings.apiStatus}</div>
+            <div className="text-xs text-slate-500">{t.apiSettings.apiStatus}</div>
             <StatusIndicator
               status={
                 apiStatus === 'connected'
@@ -347,10 +346,10 @@ export function ApiSettingsView({
 
           {groqSettings?.keyHint && (
             <div className="text-right">
-              <div className="text-xs text-slate-400">{t.apiSettings.savedKeyHint}</div>
-              <div className="font-mono text-xs text-slate-200 mt-0.5">
+              <div className="text-xs text-slate-500">{t.apiSettings.savedKeyHint}</div>
+              <div className="font-mono text-xs text-slate-800 mt-0.5">
                 {groqSettings.keyHint}{' '}
-                {hasGroqKeyInSession ? '· Active in server memory' : ''}
+                {hasGroqKeyInSession ? '· Active' : ''}
               </div>
             </div>
           )}
@@ -360,8 +359,8 @@ export function ApiSettingsView({
           <div
             className={`p-3.5 rounded-xl border text-xs ${
               feedback.ok
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-700'
             }`}
           >
             {feedback.message}
@@ -374,7 +373,7 @@ export function ApiSettingsView({
         )}
 
         <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
             {t.apiSettings.groqKeyLabel}
           </label>
           <div className="relative">
@@ -387,12 +386,12 @@ export function ApiSettingsView({
                   ? `${groqSettings.keyHint} (enter new key to replace)`
                   : t.apiSettings.groqKeyPlaceholder
               }
-              className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none text-sm font-mono text-white"
+              className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-blue-600 focus:outline-none text-sm font-mono text-slate-900 placeholder:text-slate-400"
             />
             <button
               type="button"
               onClick={() => setShowKey((v) => !v)}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 p-1 cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
             >
               {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
@@ -400,13 +399,13 @@ export function ApiSettingsView({
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">
+          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
             {t.apiSettings.modelSelection}
           </label>
           <select
             value={selectedModel}
             onChange={(e) => setSelectedModel(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none text-sm text-white"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 focus:bg-white focus:border-blue-600 focus:outline-none text-sm text-slate-900"
           >
             {AVAILABLE_MODELS.map((m) => (
               <option key={m.id} value={m.id}>
@@ -420,7 +419,7 @@ export function ApiSettingsView({
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-xs font-medium text-white transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-xs font-semibold text-white transition-colors cursor-pointer shadow-xs"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <KeyRound className="w-3.5 h-3.5" />}
             <span>{t.apiSettings.saveApiKey}</span>
@@ -429,9 +428,9 @@ export function ApiSettingsView({
             type="button"
             disabled={testing || (!apiKeyInput.trim() && !hasGroqKeyInSession)}
             onClick={() => void handleTest()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-50 border border-white/[0.08] text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl nexus-btn-ghost disabled:opacity-50 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
           >
-            {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wifi className="w-3.5 h-3.5 text-emerald-400" />}
+            {testing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wifi className="w-3.5 h-3.5 text-emerald-600" />}
             <span>{t.apiSettings.testConnection}</span>
           </button>
         </div>
@@ -447,8 +446,6 @@ interface SecuritySettingsViewProps {
   onSaveAutomationSettings: (next: AutomationSettings) => Promise<void>;
   onOpenApiSettings: () => void;
   onUpdateTimeout: (minutes: number) => Promise<void>;
-  onChangePassphrase: (currentPassphrase: string, newPassphrase: string) => Promise<void>;
-  onLockVault: () => Promise<void>;
   onLogout: () => Promise<void>;
 }
 
@@ -459,60 +456,25 @@ export function SecuritySettingsView({
   onSaveAutomationSettings,
   onOpenApiSettings,
   onUpdateTimeout,
-  onChangePassphrase,
-  onLockVault,
   onLogout,
 }: SecuritySettingsViewProps) {
-  const [currentPass, setCurrentPass] = useState('');
-  const [newPass, setNewPass] = useState('');
-  const [confirmPass, setConfirmPass] = useState('');
-  const [savingPass, setSavingPass] = useState(false);
   const [togglingAuto, setTogglingAuto] = useState(false);
-  const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
-
-  const handlePassUpdate = async (e: FormEvent) => {
-    e.preventDefault();
-    setFeedback(null);
-    if (newPass.length < 8) {
-      setFeedback({ ok: false, message: t.auth.passphraseMinLength });
-      return;
-    }
-    if (newPass !== confirmPass) {
-      setFeedback({ ok: false, message: t.auth.passphraseMismatch });
-      return;
-    }
-    setSavingPass(true);
-    try {
-      await onChangePassphrase(currentPass, newPass);
-      setCurrentPass('');
-      setNewPass('');
-      setConfirmPass('');
-      setFeedback({ ok: true, message: `${t.securitySettings.updatePassphraseBtn} · ✓` });
-    } catch (err) {
-      setFeedback({
-        ok: false,
-        message: err instanceof Error ? err.message : t.auth.wrongPassphrase,
-      });
-    } finally {
-      setSavingPass(false);
-    }
-  };
 
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
-        <h1 className="font-display text-2xl font-bold text-white tracking-tight">
+        <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
           {t.securitySettings.title}
         </h1>
-        <p className="text-sm text-slate-400 mt-1">{t.securitySettings.subtitle}</p>
+        <p className="text-sm text-slate-600 mt-1">{t.securitySettings.subtitle}</p>
       </div>
 
-      {/* Quick Auto-CAPTCHA & Speed Engine Switch accessible right inside Security Settings */}
+      {/* Quick Auto-CAPTCHA & Speed Engine Switch */}
       <div className="p-5 rounded-2xl nexus-panel flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <Sparkles className="w-4 h-4 text-blue-400 shrink-0" />
-            <span className="font-display text-sm font-semibold text-white">
+            <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
+            <span className="font-display text-sm font-semibold text-slate-900">
               {t.automationSettings.autoSolveTitle}
             </span>
             <StatusIndicator
@@ -523,12 +485,12 @@ export function SecuritySettingsView({
                   : t.automationSettings.manualStatus
               }
             />
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/12 border border-blue-500/30 font-mono text-[11px] font-semibold text-blue-300 tabular-nums">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 font-mono text-[11px] font-semibold text-blue-700 tabular-nums">
               <Zap className="w-3 h-3" />
               <span>{automationSettings.speedMultiplier}x</span>
             </span>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-600 leading-relaxed">
             {t.automationSettings.autoSolveDesc}
           </p>
         </div>
@@ -553,12 +515,12 @@ export function SecuritySettingsView({
             }}
             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-200 cursor-pointer disabled:opacity-50 ${
               automationSettings.autoSolveCaptcha
-                ? 'bg-blue-600 border-blue-400/50 shadow-[0_0_16px_rgba(37,99,235,0.4)]'
-                : 'bg-slate-800 border-white/[0.12]'
+                ? 'bg-blue-600 border-blue-600'
+                : 'bg-slate-300 border-slate-300'
             }`}
           >
             <span
-              className={`inline-block h-4 w-4 rounded-full bg-white transition-transform duration-200 ${
+              className={`inline-block h-4 w-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${
                 automationSettings.autoSolveCaptcha ? 'translate-x-6' : 'translate-x-1'
               }`}
             />
@@ -567,145 +529,66 @@ export function SecuritySettingsView({
           <button
             type="button"
             onClick={onOpenApiSettings}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg nexus-btn-ghost text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg nexus-btn-ghost text-xs font-medium text-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-blue-400" />
+            <SlidersHorizontal className="w-3.5 h-3.5 text-blue-600" />
             <span>{t.automationSettings.shortcutBtn}</span>
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left: Change Passphrase */}
-        <form
-          onSubmit={(e) => void handlePassUpdate(e)}
-          className="lg:col-span-7 p-6 rounded-2xl nexus-panel space-y-4"
-        >
-          <h2 className="font-display text-base font-semibold text-white">
-            {t.securitySettings.changePassphraseTitle}
+        {/* Left: Session Persistence & Account Sign Out */}
+        <div className="lg:col-span-6 p-6 rounded-2xl nexus-panel space-y-4">
+          <h2 className="font-display text-base font-semibold text-slate-900">
+            {t.securitySettings.sessionTimeoutTitle}
           </h2>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {t.securitySettings.sessionTimeoutDesc}
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {[60, 120, 240, 480, 720, 1440].map((mins) => (
+              <button
+                key={mins}
+                type="button"
+                onClick={() => void onUpdateTimeout(mins)}
+                className={`py-2 px-3 rounded-xl text-xs font-mono font-semibold transition-colors cursor-pointer ${
+                  sessionTimeoutMinutes === mins
+                    ? 'bg-blue-600 text-white shadow-xs'
+                    : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-blue-50 hover:border-blue-200'
+                }`}
+              >
+                {mins} {t.securitySettings.minutesUnit}
+              </button>
+            ))}
+          </div>
 
-          {feedback && (
-            <div
-              className={`p-3 rounded-xl border text-xs ${
-                feedback.ok
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                  : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-              }`}
+          <div className="pt-3 border-t border-slate-200 flex">
+            <button
+              type="button"
+              onClick={() => void onLogout()}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold transition-colors cursor-pointer"
             >
-              {feedback.message}
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              {t.securitySettings.currentPassphrase}
-            </label>
-            <input
-              type="password"
-              value={currentPass}
-              onChange={(e) => setCurrentPass(e.target.value)}
-              required
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none text-sm text-white"
-            />
+              <LogOut className="w-3.5 h-3.5" />
+              <span>{t.auth.logoutBtn}</span>
+            </button>
           </div>
+        </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              {t.securitySettings.newPassphrase}
-            </label>
-            <input
-              type="password"
-              value={newPass}
-              onChange={(e) => setNewPass(e.target.value)}
-              required
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none text-sm text-white"
-            />
+        {/* Right: Active Safeguards */}
+        <div className="lg:col-span-6 p-6 rounded-2xl nexus-panel space-y-3">
+          <div className="flex items-center gap-2 text-emerald-700 text-xs font-semibold">
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <span>{t.securitySettings.isolationTitle}</span>
           </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              {t.securitySettings.confirmNewPassphrase}
-            </label>
-            <input
-              type="password"
-              value={confirmPass}
-              onChange={(e) => setConfirmPass(e.target.value)}
-              required
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#070A11] border border-white/[0.09] focus:border-blue-500 focus:outline-none text-sm text-white"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={savingPass}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-xs font-medium text-white transition-colors cursor-pointer"
-          >
-            {savingPass && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>{t.securitySettings.updatePassphraseBtn}</span>
-          </button>
-        </form>
-
-        {/* Right: Session Timeout & Active Controls */}
-        <div className="lg:col-span-5 space-y-4">
-          <div className="p-6 rounded-2xl nexus-panel space-y-4">
-            <h2 className="font-display text-base font-semibold text-white">
-              {t.securitySettings.sessionTimeoutTitle}
-            </h2>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              {t.securitySettings.sessionTimeoutDesc}
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {[15, 30, 60, 120, 480, 1440].map((mins) => (
-                <button
-                  key={mins}
-                  type="button"
-                  onClick={() => void onUpdateTimeout(mins)}
-                  className={`py-2 px-3 rounded-lg text-xs font-mono font-medium transition-colors cursor-pointer ${
-                    sessionTimeoutMinutes === mins
-                      ? 'bg-blue-600 text-white shadow-[0_0_12px_rgba(37,99,235,0.4)]'
-                      : 'bg-[#070A12] border border-white/[0.08] text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {mins} {t.securitySettings.minutesUnit}
-                </button>
-              ))}
-            </div>
-
-            <div className="pt-3 border-t border-white/[0.07] flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void onLockVault()}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-medium transition-colors cursor-pointer"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span>{t.auth.lockVaultBtn}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void onLogout()}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium transition-colors cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>{t.auth.logoutBtn}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="p-6 rounded-2xl nexus-panel space-y-3">
-            <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold">
-              <ShieldCheck className="w-4 h-4" />
-              <span>{t.securitySettings.isolationTitle}</span>
-            </div>
-            <ul className="space-y-2 text-xs text-slate-300">
-              {t.securitySettings.isolationItems.map((item) => (
-                <li key={item} className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <ul className="space-y-2.5 text-xs text-slate-700">
+            {t.securitySettings.isolationItems.map((item) => (
+              <li key={item} className="flex items-start gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                <span className="leading-relaxed">{item}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
     </div>

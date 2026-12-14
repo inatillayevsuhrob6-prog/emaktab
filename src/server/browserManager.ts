@@ -94,14 +94,14 @@ function scaledWait(baseMs: number, speed: number, minMs = 25): number {
 }
 
 function frameIntervalMs(speed: number): number {
-  return Math.max(220, Math.round(850 / normalizeSpeed(speed)));
+  return Math.max(260, Math.round(920 / normalizeSpeed(speed)));
 }
 
 function scaledJpegQuality(speed: number): number {
   const s = normalizeSpeed(speed);
-  if (s >= 5) return 34;
-  if (s === 4) return 38;
-  return 42;
+  if (s >= 5) return 36;
+  if (s === 4) return 40;
+  return 44;
 }
 
 export interface PageInspectionResult {
@@ -365,25 +365,36 @@ class BrowserSessionManager extends EventEmitter {
     if (session.capturing) {
       if (!force) return;
       for (let i = 0; i < 12 && session.capturing; i++) {
-        await new Promise((r) => setTimeout(r, 60));
+        await new Promise((r) => setTimeout(r, 50));
       }
       if (session.capturing || session.page.isClosed()) return;
     }
-    if (!force && (this.sseSubscriberCounts.get(session.uid) || 0) === 0) return;
+    if (!force && (this.sseSubscriberCounts.get(session.uid) || 0) === 0 && session.frameDataUrl) {
+      return;
+    }
 
     session.capturing = true;
     try {
-      session.currentUrl = session.page.url();
-      session.pageTitle = await session.page.title().catch(() => '');
+      const nextUrl = session.page.url();
+      const nextTitle = await session.page.title().catch(() => '');
       const buf = await session.page.screenshot({
         type: 'jpeg',
         quality: scaledJpegQuality(session.speedMultiplier),
-        animations: 'disabled',
-        timeout: 6000,
+        timeout: 5500,
       });
-      session.frameDataUrl = `data:image/jpeg;base64,${buf.toString('base64')}`;
+      const nextDataUrl = `data:image/jpeg;base64,${buf.toString('base64')}`;
+      const changed =
+        force ||
+        nextDataUrl !== session.frameDataUrl ||
+        nextUrl !== session.currentUrl ||
+        nextTitle !== session.pageTitle;
+      session.currentUrl = nextUrl;
+      session.pageTitle = nextTitle;
+      session.frameDataUrl = nextDataUrl;
       session.frameUpdatedAt = new Date().toISOString();
-      this.emitSessionUpdate(session);
+      if (changed) {
+        this.emitSessionUpdate(session);
+      }
     } catch {
       // Page might be mid-navigation; next tick will capture cleanly
     } finally {
@@ -486,6 +497,24 @@ class BrowserSessionManager extends EventEmitter {
       solvingCaptchaPromise: null,
     };
 
+    const handleUnexpectedClose = () => {
+      if (session.captureTimer) {
+        clearInterval(session.captureTimer);
+        session.captureTimer = null;
+      }
+      if (this.sessions.get(key) === session) {
+        this.sessions.delete(key);
+        session.tempPassword = undefined;
+        session.status = 'disconnected';
+        session.currentOperation = 'Browser context closed — click Connect to reopen';
+        this.pushTimeline(session, 'info', 'Browser context closed.');
+        this.emitSessionUpdate(session);
+      }
+    };
+
+    page.on('close', handleUnexpectedClose);
+    context.on('close', handleUnexpectedClose);
+
     page.on('framenavigated', (frame) => {
       try {
         if (frame === page.mainFrame() && !page.isClosed()) {
@@ -515,7 +544,10 @@ class BrowserSessionManager extends EventEmitter {
           'img[src*="captcha" i], img[id*="captcha" i], img[class*="captcha" i], [class*="captcha" i] img',
         )
         .first();
-      if ((await explicitImg.count()) > 0 && (await explicitImg.isVisible())) {
+      const explicitCount = await explicitImg.count().catch(() => 0);
+      const explicitVisible =
+        explicitCount > 0 && (await explicitImg.isVisible().catch(() => false));
+      if (explicitVisible) {
         const buf = await explicitImg.screenshot({ type: 'png', timeout: 4000 });
         return buf.toString('base64');
       }
@@ -690,7 +722,8 @@ class BrowserSessionManager extends EventEmitter {
       for (let attempt = 1; attempt <= totalAttempts; attempt++) {
         if (session.page.isClosed()) return false;
         const captchaInput = session.page.locator('input[name="Captcha.Input"]');
-        const visible = (await captchaInput.count()) > 0 && (await captchaInput.isVisible());
+        const capCount = await captchaInput.count().catch(() => 0);
+        const visible = capCount > 0 && (await captchaInput.isVisible().catch(() => false));
         if (!visible) return true;
 
         if (attempt > 1 && autoRefresh) {
@@ -832,14 +865,16 @@ class BrowserSessionManager extends EventEmitter {
 
       await session.page.goto('https://login.emaktab.uz/', {
         waitUntil: 'domcontentloaded',
-        timeout: 12000,
+        timeout: 18000,
       });
 
       const loginLocator = session.page.locator('input[name="login"]');
       const passLocator = session.page.locator('input[name="password"]');
-      await loginLocator.waitFor({ state: 'visible', timeout: 3500 }).catch(() => {});
+      await loginLocator.waitFor({ state: 'visible', timeout: 4500 }).catch(() => {});
 
-      if ((await loginLocator.count()) === 0 || (await passLocator.count()) === 0) {
+      const loginCount = await loginLocator.count().catch(() => 0);
+      const passCount = await passLocator.count().catch(() => 0);
+      if (loginCount === 0 || passCount === 0) {
         const curUrl = session.page.url();
         if (isAllowedEmaktabUrl(curUrl) && !curUrl.includes('login.emaktab.uz')) {
           session.status = 'connected';
@@ -865,7 +900,9 @@ class BrowserSessionManager extends EventEmitter {
 
       // Check whether CAPTCHA is visible BEFORE submitting
       const captchaInput = session.page.locator('input[name="Captcha.Input"]');
-      const captchaVisible = (await captchaInput.count()) > 0 && (await captchaInput.isVisible());
+      const preCapCount = await captchaInput.count().catch(() => 0);
+      const captchaVisible =
+        preCapCount > 0 && (await captchaInput.isVisible().catch(() => false));
 
       if (captchaVisible) {
         if (autoSolve) {
@@ -909,8 +946,9 @@ class BrowserSessionManager extends EventEmitter {
         await this.captureFrame(session, true);
 
         // If eMaktab challenged with CAPTCHA right after submitting, auto-solve when enabled
+        const postCapCount = await captchaInput.count().catch(() => 0);
         const postCaptchaVisible =
-          (await captchaInput.count()) > 0 && (await captchaInput.isVisible());
+          postCapCount > 0 && (await captchaInput.isVisible().catch(() => false));
         if ((session.status as SessionConnectionStatus) !== 'connected' && postCaptchaVisible) {
           if (autoSolve) {
             await this.trySolveCaptchaWithAi(
@@ -1833,7 +1871,9 @@ class BrowserSessionManager extends EventEmitter {
     session.pageTitle = await session.page.title().catch(() => '');
 
     const captchaInput = session.page.locator('input[name="Captcha.Input"]');
-    const captchaVisible = (await captchaInput.count()) > 0 && (await captchaInput.isVisible());
+    const capCount = await captchaInput.count().catch(() => 0);
+    const captchaVisible =
+      capCount > 0 && (await captchaInput.isVisible().catch(() => false));
 
     if (captchaVisible) {
       session.status = 'requires_action';
@@ -2007,8 +2047,8 @@ class BrowserSessionManager extends EventEmitter {
     const clampedY = Math.max(0, Math.min(BROWSER_VIEWPORT_HEIGHT, Math.round(y)));
     await session.page.mouse.click(clampedX, clampedY);
     this.pushTimeline(session, 'action', `Clicked viewport at (${clampedX}, ${clampedY}).`);
-    await session.page.waitForTimeout(700);
-    await this.evaluateAuthState(session);
+    await session.page.waitForTimeout(scaledWait(450, session.speedMultiplier, 180));
+    await this.evaluateAuthState(session).catch(() => {});
     await this.captureFrame(session, true);
     return this.toSnapshot(session);
   }
@@ -2022,14 +2062,14 @@ class BrowserSessionManager extends EventEmitter {
     const session = this.sessions.get(this.sessionKey(uid, accountId));
     if (!session || session.page.isClosed()) return null;
     if (text) {
-      await session.page.keyboard.type(text, { delay: 25 });
+      await session.page.keyboard.type(text, { delay: 18 });
       this.pushTimeline(session, 'action', 'Typed input into focused element on live page.');
     }
     if (submitEnter) {
       await session.page.keyboard.press('Enter');
       this.pushTimeline(session, 'action', 'Pressed Enter on live page.');
-      await session.page.waitForTimeout(1200);
-      await this.evaluateAuthState(session);
+      await session.page.waitForTimeout(scaledWait(850, session.speedMultiplier, 320));
+      await this.evaluateAuthState(session).catch(() => {});
     }
     await this.captureFrame(session, true);
     return this.toSnapshot(session);
@@ -2046,8 +2086,8 @@ class BrowserSessionManager extends EventEmitter {
     if (!allowedKeys.includes(key)) return this.toSnapshot(session);
     await session.page.keyboard.press(key);
     this.pushTimeline(session, 'action', `Pressed ${key}.`);
-    await session.page.waitForTimeout(800);
-    await this.evaluateAuthState(session);
+    await session.page.waitForTimeout(scaledWait(550, session.speedMultiplier, 220));
+    await this.evaluateAuthState(session).catch(() => {});
     await this.captureFrame(session, true);
     return this.toSnapshot(session);
   }

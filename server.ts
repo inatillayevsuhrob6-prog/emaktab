@@ -18,6 +18,7 @@ import {
   openVaultSession,
   setSessionGroqKey,
   sweepExpiredVaultSessions,
+  touchVaultSession,
   updateVaultTimeout,
   verifyPassphrase,
 } from './src/server/vaultCrypto.ts';
@@ -84,10 +85,19 @@ function ensureBrowserListenerForUser(uid: string): void {
 }
 
 setInterval(() => {
-  sweepExpiredVaultSessions((expiredUid) => {
-    void browserManager.stopAllUserSessions(expiredUid);
-    sendSseEvent(expiredUid, 'vault:locked', { reason: 'timeout' });
-  });
+  sweepExpiredVaultSessions(
+    (expiredUid) => {
+      void browserManager.stopAllUserSessions(expiredUid);
+    },
+    (uid) => {
+      const hasSse = (sseClients.get(uid)?.size || 0) > 0;
+      const hasLiveBrowsers = browserManager
+        .getUserSnapshots(uid)
+        .some((s) => s.status !== 'disconnected');
+      const hasScheduler = Boolean(armedSchedulers.get(uid)?.enabled);
+      return hasSse || hasLiveBrowsers || hasScheduler;
+    },
+  );
 }, 30000);
 
 // ============================================================================
@@ -292,7 +302,7 @@ function startBatchLoginJob(params: {
           job.stopped = true;
           job.status = 'stopped';
           item.status = 'error';
-          item.error = 'Vault locked during batch run.';
+          item.error = 'Security session expired — please refresh or sign in again.';
           item.updatedAt = new Date().toISOString();
           continue;
         }
@@ -1166,6 +1176,11 @@ app.get('/api/sessions', requireFirebaseAuth, (req: AuthenticatedRequest, res) =
 
 app.get('/api/sessions/stream', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
   const uid = req.user!.uid;
+  touchVaultSession(uid);
+
+  req.setTimeout(0);
+  res.setTimeout(0);
+  req.socket?.setKeepAlive?.(true, 10000);
 
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -1204,12 +1219,13 @@ app.get('/api/sessions/stream', requireFirebaseAuth, (req: AuthenticatedRequest,
       return;
     }
     try {
+      touchVaultSession(uid);
       res.write(': keepalive\n\n');
     } catch {
       clearInterval(heartbeat);
       sseClients.get(uid)?.delete(res);
     }
-  }, 15000);
+  }, 10000);
 
   const cleanup = () => {
     clearInterval(heartbeat);
@@ -1857,6 +1873,11 @@ app.use('/api', (err: unknown, _req: express.Request, res: express.Response, _ne
 // ============================================================================
 async function startServer(): Promise<void> {
   const httpServer = http.createServer(app);
+  // Prevent Node's default 5-minute requestTimeout from severing long-lived SSE streams
+  httpServer.requestTimeout = 0;
+  httpServer.headersTimeout = 60000;
+  httpServer.keepAliveTimeout = 65000;
+
   const hmrDisabled = process.env.DISABLE_HMR === 'true';
 
   if (process.env.NODE_ENV !== 'production') {

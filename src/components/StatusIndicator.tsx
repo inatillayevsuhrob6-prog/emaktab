@@ -15,7 +15,7 @@ interface StatusIndicatorProps {
 }
 
 export function StatusIndicator({ status, label }: StatusIndicatorProps) {
-  let colorClass = 'text-slate-400';
+  let colorClass = 'text-slate-500';
   let Icon = PowerOff;
   let spin = false;
 
@@ -23,44 +23,44 @@ export function StatusIndicator({ status, label }: StatusIndicatorProps) {
     case 'connected':
     case 'completed':
     case 'success':
-      colorClass = 'text-emerald-400';
+      colorClass = 'text-emerald-600';
       Icon = CheckCircle2;
       break;
     case 'connecting':
     case 'planning':
     case 'running':
-      colorClass = 'text-blue-400';
+      colorClass = 'text-blue-600';
       Icon = Loader2;
       spin = true;
       break;
     case 'requires_action':
     case 'awaiting_confirmation':
     case 'warning':
-      colorClass = 'text-amber-400';
+      colorClass = 'text-amber-600';
       Icon = AlertTriangle;
       break;
     case 'paused':
     case 'stopped':
-      colorClass = 'text-violet-400';
+      colorClass = 'text-indigo-600';
       Icon = PauseCircle;
       break;
     case 'error':
     case 'failed':
-      colorClass = 'text-rose-400';
+      colorClass = 'text-rose-600';
       Icon = XCircle;
       break;
     case 'pending':
-      colorClass = 'text-slate-400';
+      colorClass = 'text-slate-500';
       Icon = Clock;
       break;
     default:
-      colorClass = 'text-slate-400';
+      colorClass = 'text-slate-500';
       Icon = PowerOff;
   }
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${colorClass}`}
+      className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${colorClass}`}
     >
       <Icon className={`w-3.5 h-3.5 shrink-0 ${spin ? 'animate-spin' : ''}`} />
       <span>{label}</span>

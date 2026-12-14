@@ -9,20 +9,20 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #060910;
-    color: #F1F5F9;
-    color-scheme: dark;
+    background-color: #F4F7FB;
+    color: #0F172A;
+    color-scheme: light;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   body {
-    background-color: #060910;
+    background-color: #F4F7FB;
     background-image:
-      radial-gradient(ellipse 80% 42% at 50% -10%, rgba(59, 130, 246, 0.11), transparent 68%),
-      radial-gradient(ellipse 45% 28% at 88% 8%, rgba(16, 185, 129, 0.045), transparent 65%),
-      linear-gradient(to bottom, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
-      linear-gradient(to right, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+      radial-gradient(ellipse 80% 42% at 50% -10%, rgba(37, 99, 235, 0.085), transparent 68%),
+      radial-gradient(ellipse 45% 28% at 88% 8%, rgba(14, 165, 233, 0.055), transparent 65%),
+      linear-gradient(to bottom, rgba(37, 99, 235, 0.025) 1px, transparent 1px),
+      linear-gradient(to right, rgba(37, 99, 235, 0.025) 1px, transparent 1px);
     background-size: 100% 100%, 100% 100%, 56px 56px, 56px 56px;
     background-attachment: fixed;
   }
@@ -37,72 +37,72 @@
   }
 
   *:focus-visible {
-    outline: 2px solid rgba(59, 130, 246, 0.7);
+    outline: 2px solid rgba(37, 99, 235, 0.65);
     outline-offset: 2px;
   }
 
   ::selection {
-    background-color: rgba(59, 130, 246, 0.35);
-    color: #FFFFFF;
+    background-color: rgba(37, 99, 235, 0.18);
+    color: #1E3A8A;
   }
 }
 
 @layer components {
   .nexus-panel {
-    background: linear-gradient(180deg, rgba(16, 22, 36, 0.96) 0%, rgba(11, 16, 27, 0.98) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
-      0 20px 44px -26px rgba(0, 0, 0, 0.85);
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 14px 32px -22px rgba(30, 58, 138, 0.16);
   }
 
   .nexus-panel-inset {
-    background-color: #070A12;
-    border: 1px solid rgba(255, 255, 255, 0.065);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+    background-color: #F8FAFC;
+    border: 1px solid #E2E8F0;
   }
 
   .nexus-btn-primary {
     background: linear-gradient(180deg, #3B82F6 0%, #2563EB 100%);
-    border: 1px solid rgba(96, 165, 250, 0.4);
+    border: 1px solid #2563EB;
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.24),
-      0 6px 18px -6px rgba(37, 99, 235, 0.65);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.25),
+      0 4px 12px -4px rgba(37, 99, 235, 0.4);
   }
 
   .nexus-btn-primary:hover:not(:disabled) {
-    background: linear-gradient(180deg, #60A5FA 0%, #3B82F6 100%);
+    background: linear-gradient(180deg, #2563EB 0%, #1D4ED8 100%);
   }
 
   .nexus-btn-ghost {
-    background-color: rgba(255, 255, 255, 0.035);
-    border: 1px solid rgba(255, 255, 255, 0.085);
-    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+    background-color: #FFFFFF;
+    border: 1px solid #CBD5E1;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
 
   .nexus-btn-ghost:hover:not(:disabled) {
-    background-color: rgba(255, 255, 255, 0.075);
-    border-color: rgba(255, 255, 255, 0.16);
+    background-color: #EFF6FF;
+    border-color: #93C5FD;
+    color: #1D4ED8;
   }
 }
 
-/* Custom crisp dark scrollbar */
+/* Custom crisp light-blue scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(11, 16, 27, 0.5);
+  background: #F1F5F9;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.2);
+  background: #CBD5E1;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.36);
+  background: #94A3B8;
 }
 
 @keyframes click-ripple {

@@ -22,7 +22,6 @@ import {
   Globe,
   KeyRound,
   LayoutDashboard,
-  Lock,
   LogOut,
   Menu,
   Shield,
@@ -35,14 +34,12 @@ import {
   auth,
   authFetch,
   clearDeviceVaultPassphrase,
-  clearRememberedGoogleAccount,
   createFormattedAuthError,
   db,
   deriveQuickVaultSecret,
   formatAccountHandle,
   getDeviceVaultPassphrase,
   getFirestoreOfflineMessage,
-  getRememberedGoogleAccount,
   getRememberedLoginAccount,
   getRememberedVaultMode,
   handleFirestoreError,
@@ -54,13 +51,10 @@ import {
   registerWithEmailOrLogin,
   runFirestoreWithRetry,
   saveDeviceVaultPassphrase,
-  saveRememberedGoogleAccount,
   setRememberedVaultMode,
   signInWithEmailOrLogin,
-  signInWithGoogle,
   signOutFirebase,
   testFirestoreConnection,
-  type RememberedGoogleAccount,
   type RememberedLoginAccount,
 } from './lib/firebase.ts';
 import { TRANSLATIONS } from './lib/i18n.ts';
@@ -104,16 +98,16 @@ class AppErrorBoundary extends Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#070A11] text-slate-100 flex items-center justify-center p-6">
-          <div className="max-w-md w-full p-6 rounded-2xl bg-[#0D121D] border border-rose-500/30 space-y-4">
-            <h1 className="font-display text-lg font-semibold text-white">
+        <div className="min-h-screen bg-[#F4F7FB] text-slate-900 flex items-center justify-center p-6">
+          <div className="max-w-md w-full p-6 rounded-2xl bg-white border border-rose-200 shadow-lg space-y-4">
+            <h1 className="font-display text-lg font-semibold text-slate-900">
               Application Recovery Required
             </h1>
-            <p className="text-xs text-rose-300 font-mono break-words">{this.state.message}</p>
+            <p className="text-xs text-rose-700 font-mono break-words">{this.state.message}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white cursor-pointer"
             >
               Reload Control Center
             </button>
@@ -145,9 +139,6 @@ function NexusWorkspace() {
   const [gateError, setGateError] = useState<string | null>(null);
   const [workspaceLoadError, setWorkspaceLoadError] = useState<string | null>(null);
   const [retryingWorkspace, setRetryingWorkspace] = useState(false);
-  const [rememberedGoogle, setRememberedGoogle] = useState<RememberedGoogleAccount | null>(() =>
-    getRememberedGoogleAccount(),
-  );
   const [rememberedLogin, setRememberedLogin] = useState<RememberedLoginAccount | null>(() =>
     getRememberedLoginAccount(),
   );
@@ -205,6 +196,7 @@ function NexusWorkspace() {
   autoFollowRef.current = autoFollowBatch;
   const volatilePassphraseRef = useRef<string | null>(null);
   const volatileLoginPasswordRef = useRef<string | null>(null);
+  const lastSseAtRef = useRef<number>(0);
   const languageRef = useRef<Language>(language);
   languageRef.current = language;
   const t = TRANSLATIONS[language];
@@ -346,8 +338,8 @@ function NexusWorkspace() {
         email: d.email,
         vaultSalt: d.vaultSalt,
         vaultVerifier: d.vaultVerifier,
-        sessionTimeoutMinutes: d.sessionTimeoutMinutes || 30,
-        preferredLanguage: (d.preferredLanguage as Language) || 'en',
+        sessionTimeoutMinutes: d.sessionTimeoutMinutes || 1440,
+        preferredLanguage: (d.preferredLanguage as Language) || 'uz',
       };
       setProfile(userProfile);
       if (!window.localStorage.getItem('nexus_ui_language')) {
@@ -502,7 +494,7 @@ function NexusWorkspace() {
       setSelectedRunId((prev) => prev || loadedRuns[0].id);
     }
 
-    // 6. Check server vault session status & attempt seamless auto-unlock/setup
+    // 6. Check server encryption session status & initialize transparently (no Vault/Ombor prompt)
     let currentlyUnlocked = false;
     if (vaultStatusRes && vaultStatusRes.ok) {
       try {
@@ -526,57 +518,22 @@ function NexusWorkspace() {
     volatileLoginPasswordRef.current = null;
 
     if (!currentlyUnlocked) {
-      if (!userProfile && loginPass) {
-        try {
-          const autoSecret = await deriveQuickVaultSecret(uid, loginPass);
-          const setupRes = await authFetch('/api/vault/setup', {
-            method: 'POST',
-            body: JSON.stringify({ passphrase: autoSecret, timeoutMinutes: 30 }),
-          });
-          const setupData = await readJsonSafe<{
-            salt: string;
-            verifier: string;
-            hasBuiltInAi?: boolean;
-          }>(setupRes);
-          if (setupRes.ok && setupData.salt && setupData.verifier) {
-            const autoProfile: UserVaultProfile = {
-              uid,
-              email: auth.currentUser?.email || 'user@emaktabnexus.uz',
-              vaultSalt: setupData.salt,
-              vaultVerifier: setupData.verifier,
-              sessionTimeoutMinutes: 30,
-              preferredLanguage: languageRef.current,
-            };
-            await setDoc(doc(db, 'users', uid), {
-              ...autoProfile,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-            volatilePassphraseRef.current = autoSecret;
-            saveDeviceVaultPassphrase(uid, autoSecret);
-            setRememberedVaultMode(uid, 'auto');
-            setProfile(autoProfile);
-            setVaultUnlocked(true);
-            setHasBuiltInAi(setupData.hasBuiltInAi ?? true);
-          }
-        } catch {
-          // Fall back cleanly to manual Vault Setup UI if needed
-        }
-      } else if (userProfile) {
+      let unlockedOk = false;
+      const defaultTimeout = userProfile?.sessionTimeoutMinutes || 1440;
+
+      if (userProfile) {
         const rawCandidates: string[] = [];
         const savedDevicePass = getDeviceVaultPassphrase(uid);
-        if (savedDevicePass) {
-          rawCandidates.push(savedDevicePass);
-        }
+        if (savedDevicePass) rawCandidates.push(savedDevicePass);
         if (loginPass) {
           rawCandidates.push(await deriveQuickVaultSecret(uid, loginPass));
-          if (loginPass.length >= 8) {
-            rawCandidates.push(loginPass);
-          }
+          if (loginPass.length >= 8) rawCandidates.push(loginPass);
         }
+        rawCandidates.push(await deriveQuickVaultSecret(uid));
         if (getRememberedVaultMode(uid) === 'auto') {
           rawCandidates.push(await deriveQuickVaultSecret(uid));
         }
+
         const candidates = Array.from(new Set(rawCandidates));
         for (const candidate of candidates) {
           try {
@@ -586,7 +543,7 @@ function NexusWorkspace() {
                 passphrase: candidate,
                 vaultSalt: userProfile.vaultSalt,
                 vaultVerifier: userProfile.vaultVerifier,
-                timeoutMinutes: userProfile.sessionTimeoutMinutes,
+                timeoutMinutes: defaultTimeout,
                 encryptedGroq: fetchedGroq
                   ? {
                       encryptedApiKey: fetchedGroq.encryptedApiKey,
@@ -607,12 +564,91 @@ function NexusWorkspace() {
               setVaultUnlocked(true);
               setHasGroqKeyInSession(Boolean(unlockData.hasGroqKeyInSession));
               setHasBuiltInAi(unlockData.hasBuiltInAi ?? true);
+              unlockedOk = true;
               break;
             }
           } catch {
-            // Try next candidate or stay on Step 2
+            // Try next candidate
           }
         }
+      }
+
+      // First login OR returning user without cached manual passphrase:
+      // seamlessly provision deterministic AES-256 session key under the hood.
+      if (!unlockedOk) {
+        const hadLegacyProfile = Boolean(userProfile);
+        const autoSecret = await deriveQuickVaultSecret(uid);
+        const setupRes = await authFetch('/api/vault/setup', {
+          method: 'POST',
+          body: JSON.stringify({ passphrase: autoSecret, timeoutMinutes: defaultTimeout }),
+        });
+        const setupData = await readJsonSafe<{
+          salt?: string;
+          verifier?: string;
+          hasBuiltInAi?: boolean;
+          error?: string;
+        }>(setupRes);
+        if (!setupRes.ok || !setupData.salt || !setupData.verifier) {
+          throw new Error(setupData.error || 'Failed to initialize secure workspace.');
+        }
+
+        const autoProfile: UserVaultProfile = {
+          uid,
+          email: userProfile?.email || auth.currentUser?.email || 'user@emaktabnexus.uz',
+          vaultSalt: setupData.salt,
+          vaultVerifier: setupData.verifier,
+          sessionTimeoutMinutes: defaultTimeout,
+          preferredLanguage: userProfile?.preferredLanguage || languageRef.current,
+        };
+
+        await setDoc(doc(db, 'users', uid), {
+          ...autoProfile,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        // If migrating a legacy profile whose manual passphrase wasn't available, reset unreadable ciphertexts
+        if (hadLegacyProfile) {
+          const legacyAccounts = accList.filter(
+            (a) => a.rememberAccount || a.encryptedPassword !== 'ephemeral',
+          );
+          if (legacyAccounts.length > 0) {
+            await Promise.all(
+              legacyAccounts.map((acc) =>
+                updateDoc(doc(db, 'users', uid, 'accounts', acc.id), {
+                  label: acc.label,
+                  username: acc.username,
+                  encryptedPassword: 'ephemeral',
+                  encryptionIv: 'ephemeral_iv',
+                  encryptionTag: 'ephemeral_tag',
+                  rememberAccount: false,
+                  updatedAt: serverTimestamp(),
+                }).catch(() => {}),
+              ),
+            );
+            setAccounts((prev) =>
+              prev.map((acc) => ({
+                ...acc,
+                encryptedPassword: 'ephemeral',
+                encryptionIv: 'ephemeral_iv',
+                encryptionTag: 'ephemeral_tag',
+                rememberAccount: false,
+              })),
+            );
+          }
+          if (fetchedGroq) {
+            await deleteDoc(doc(db, 'users', uid, 'settings', 'groq')).catch(() => {});
+            setGroqSettings(null);
+            setHasGroqKeyInSession(false);
+          }
+        }
+
+        volatilePassphraseRef.current = autoSecret;
+        saveDeviceVaultPassphrase(uid, autoSecret);
+        setRememberedVaultMode(uid, 'auto');
+        setProfile(autoProfile);
+        setVaultUnlocked(true);
+        setHasBuiltInAi(setupData.hasBuiltInAi ?? true);
       }
     }
   }, []);
@@ -624,10 +660,6 @@ function NexusWorkspace() {
       setWorkspaceLoadError(null);
       try {
         if (user) {
-          const savedGoogle = saveRememberedGoogleAccount(user);
-          if (savedGoogle) {
-            setRememberedGoogle(savedGoogle);
-          }
           setRememberedLogin(getRememberedLoginAccount());
           await loadUserWorkspaceData(user.uid);
         } else {
@@ -668,71 +700,74 @@ function NexusWorkspace() {
     }
   }, [firebaseUser, loadUserWorkspaceData]);
 
-  // Recover in-memory server vault session transparently if the server restarts while this tab is unlocked
+  const recoverVaultSilently = useCallback(async () => {
+    if (!firebaseUser) return false;
+    const pass =
+      volatilePassphraseRef.current ||
+      getDeviceVaultPassphrase(firebaseUser.uid) ||
+      (await deriveQuickVaultSecret(firebaseUser.uid));
+    if (!profile) return false;
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/vault/unlock', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          passphrase: pass,
+          vaultSalt: profile.vaultSalt,
+          vaultVerifier: profile.vaultVerifier,
+          timeoutMinutes: profile.sessionTimeoutMinutes || 1440,
+          encryptedGroq: groqSettings
+            ? {
+                encryptedApiKey: groqSettings.encryptedApiKey,
+                keyIv: groqSettings.keyIv,
+                keyTag: groqSettings.keyTag,
+              }
+            : null,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        unlocked?: boolean;
+        hasGroqKeyInSession?: boolean;
+      };
+      if (!res.ok || data.unlocked === false) return false;
+      volatilePassphraseRef.current = pass;
+      setVaultUnlocked(true);
+      setHasGroqKeyInSession(Boolean(data.hasGroqKeyInSession));
+      return true;
+    } catch {
+      return false;
+    }
+  }, [firebaseUser, profile, groqSettings]);
+
+  // Recover in-memory server encryption session transparently if the server restarts
   useEffect(() => {
     if (!firebaseUser || !profile || !vaultUnlocked) {
       registerVaultRecoveryHandler(null);
       return;
     }
 
-    registerVaultRecoveryHandler(async () => {
-      const pass = volatilePassphraseRef.current;
-      if (!pass) return false;
-      try {
-        const token = await firebaseUser.getIdToken();
-        const res = await fetch('/api/vault/unlock', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            passphrase: pass,
-            vaultSalt: profile.vaultSalt,
-            vaultVerifier: profile.vaultVerifier,
-            timeoutMinutes: profile.sessionTimeoutMinutes,
-            encryptedGroq: groqSettings
-              ? {
-                  encryptedApiKey: groqSettings.encryptedApiKey,
-                  keyIv: groqSettings.keyIv,
-                  keyTag: groqSettings.keyTag,
-                }
-              : null,
-          }),
-        });
-        const data = (await res.json().catch(() => ({}))) as {
-          unlocked?: boolean;
-          hasGroqKeyInSession?: boolean;
-        };
-        if (!res.ok || data.unlocked === false) return false;
-        setHasGroqKeyInSession(Boolean(data.hasGroqKeyInSession));
-        return true;
-      } catch {
-        return false;
-      }
-    });
+    registerVaultRecoveryHandler(recoverVaultSilently);
 
     return () => {
       registerVaultRecoveryHandler(null);
     };
-  }, [firebaseUser, profile, vaultUnlocked, groqSettings]);
+  }, [firebaseUser, profile, vaultUnlocked, recoverVaultSilently]);
 
-  // Sync UI state immediately if server rejects with 423 Vault Locked and cannot auto-recover
+  // Try seamless recovery instead of showing any Ombor lock screen
   useEffect(() => {
     const handleForcedVaultLock = () => {
-      volatilePassphraseRef.current = null;
-      setVaultUnlocked(false);
-      setHasGroqKeyInSession(false);
-      setSessions({});
-      setBatchJob(null);
-      showToast('info', t.securitySettings.vaultLockedBanner);
+      void recoverVaultSilently();
     };
     window.addEventListener('nexus:vault-locked', handleForcedVaultLock);
     return () => window.removeEventListener('nexus:vault-locked', handleForcedVaultLock);
-  }, [showToast, t.securitySettings.vaultLockedBanner]);
+  }, [recoverVaultSilently]);
 
-  // Arm / sync server-side Daily Auto-Login Scheduler whenever vault is unlocked
+  // Arm / sync server-side Daily Auto-Login Scheduler
   useEffect(() => {
     if (!firebaseUser || !vaultUnlocked) return;
     const remembered = accounts.filter(
@@ -774,21 +809,46 @@ function NexusWorkspace() {
     }).catch(() => {});
   }, [firebaseUser, vaultUnlocked, automationSettings]);
 
-  // Real-time SSE stream via fetch ReadableStream with Bearer Auth
+  // Resilient Real-time SSE stream via fetch ReadableStream with automatic reconnect
   useEffect(() => {
     if (!firebaseUser || !vaultUnlocked) return;
 
     let active = true;
-    const controller = new AbortController();
+    let controller = new AbortController();
+    let reconnectTimer: number | null = null;
+    let retryDelayMs = 1000;
+    let forceTokenRefresh = false;
+
+    const scheduleReconnect = (delayMs: number) => {
+      if (!active) return;
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null;
+        if (active) void connectStream();
+      }, delayMs);
+    };
 
     const connectStream = async () => {
+      if (!active) return;
+      controller = new AbortController();
+      let cleanStreamEnd = false;
+
       try {
-        const token = await firebaseUser.getIdToken();
+        const token = await firebaseUser.getIdToken(forceTokenRefresh);
+        forceTokenRefresh = false;
         const response = await fetch('/api/sessions/stream', {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         });
-        if (!response.ok || !response.body) return;
+        if (!response.ok || !response.body) {
+          if (response.status === 401) {
+            forceTokenRefresh = true;
+          }
+          retryDelayMs = Math.min(3500, retryDelayMs === 1000 ? 2000 : 3500);
+          return;
+        }
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -796,7 +856,13 @@ function NexusWorkspace() {
 
         while (active) {
           const { value, done } = await reader.read();
-          if (done) break;
+          if (done) {
+            cleanStreamEnd = true;
+            break;
+          }
+
+          lastSseAtRef.current = Date.now();
+          retryDelayMs = 1000;
           buffer += decoder.decode(value, { stream: true });
 
           const blocks = buffer.split('\n\n');
@@ -816,35 +882,7 @@ function NexusWorkspace() {
               const payload = JSON.parse(dataStr);
               if (eventName === 'init') {
                 if (payload.vaultUnlocked === false) {
-                  // Server RAM session expired or restarted; try silent recovery first before locking
-                  void authFetch('/api/vault/status')
-                    .then(async (r) => {
-                      if (!r.ok) return;
-                      const st = await readJsonSafe<{ unlocked?: boolean }>(r);
-                      if (st.unlocked) return;
-                      if (volatilePassphraseRef.current && profile) {
-                        const unlockRes = await authFetch('/api/vault/unlock', {
-                          method: 'POST',
-                          body: JSON.stringify({
-                            passphrase: volatilePassphraseRef.current,
-                            vaultSalt: profile.vaultSalt,
-                            vaultVerifier: profile.vaultVerifier,
-                            timeoutMinutes: profile.sessionTimeoutMinutes,
-                            encryptedGroq: groqSettings
-                              ? {
-                                  encryptedApiKey: groqSettings.encryptedApiKey,
-                                  keyIv: groqSettings.keyIv,
-                                  keyTag: groqSettings.keyTag,
-                                }
-                              : null,
-                          }),
-                        });
-                        const unlockData = await readJsonSafe<{ unlocked?: boolean }>(unlockRes);
-                        if (unlockRes.ok && unlockData.unlocked) return;
-                      }
-                      window.dispatchEvent(new CustomEvent('nexus:vault-locked'));
-                    })
-                    .catch(() => {});
+                  void recoverVaultSilently();
                 }
                 const map: Record<string, SessionSnapshot> = {};
                 for (const s of payload.sessions || []) {
@@ -1017,12 +1055,7 @@ function NexusWorkspace() {
                   }
                 }
               } else if (eventName === 'vault:locked') {
-                volatilePassphraseRef.current = null;
-                setVaultUnlocked(false);
-                setHasGroqKeyInSession(false);
-                setSessions({});
-                setBatchJob(null);
-                showToast('info', t.securitySettings.vaultLockedBanner);
+                void recoverVaultSilently();
               }
             } catch {
               // Ignore malformed SSE chunk
@@ -1030,10 +1063,12 @@ function NexusWorkspace() {
           }
         }
       } catch {
+        // Reconnect scheduled in finally
+      } finally {
         if (active) {
-          setTimeout(() => {
-            if (active) void connectStream();
-          }, 3500);
+          const delay = cleanStreamEnd ? 1000 : retryDelayMs;
+          retryDelayMs = Math.min(3500, retryDelayMs === 1000 ? 2000 : 3500);
+          scheduleReconnect(delay);
         }
       }
     };
@@ -1042,28 +1077,29 @@ function NexusWorkspace() {
 
     return () => {
       active = false;
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
       controller.abort();
     };
-  }, [firebaseUser, vaultUnlocked, showToast, recordAudit, t.securitySettings.vaultLockedBanner, t.scheduler.title, t.statuses.connected]);
+  }, [firebaseUser, vaultUnlocked, showToast, recordAudit, recoverVaultSilently, t.scheduler.title, t.statuses.connected]);
 
-  // Fallback snapshot sync while active or waiting for initial browser frame (e.g., if proxy buffers SSE)
-  const selectedLiveSession = selectedBrowserAccountId
-    ? sessions[selectedBrowserAccountId]
-    : undefined;
-  const waitingForInitialFrame = Boolean(
+  // Fallback snapshot sync while live browser or batch run is active and SSE goes quiet
+  const hasActiveBrowserOrBatch = Boolean(
     firebaseUser &&
       vaultUnlocked &&
       (section === 'live_browser' || splitDockOpen) &&
-      selectedLiveSession &&
-      (selectedLiveSession.status === 'connecting' ||
-        (selectedLiveSession.status === 'requires_action' && !selectedLiveSession.frameDataUrl)),
+      (Object.values(sessions).some((s) => s.status !== 'disconnected') ||
+        batchJob?.status === 'running' ||
+        batchJob?.status === 'paused'),
   );
 
   useEffect(() => {
-    if (!waitingForInitialFrame) return;
+    if (!hasActiveBrowserOrBatch) return;
     let cancelled = false;
 
     const syncSnapshots = async () => {
+      if (Date.now() - lastSseAtRef.current < 2400) return;
       try {
         const res = await authFetch('/api/sessions');
         if (!res.ok || cancelled) return;
@@ -1077,6 +1113,15 @@ function NexusWorkspace() {
             return next;
           });
         }
+        if (!cancelled && (batchJob?.status === 'running' || batchJob?.status === 'paused')) {
+          const batchRes = await authFetch('/api/batch/status').catch(() => null);
+          if (batchRes && batchRes.ok && !cancelled) {
+            const batchData = await readJsonSafe<{ job?: BatchLoginJob | null }>(batchRes);
+            if (batchData.job) {
+              setBatchJob(batchData.job);
+            }
+          }
+        }
       } catch {
         // Ignore transient polling error
       }
@@ -1084,33 +1129,16 @@ function NexusWorkspace() {
 
     const timer = setInterval(() => {
       void syncSnapshots();
-    }, 1100);
+    }, 1800);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [waitingForInitialFrame]);
+  }, [hasActiveBrowserOrBatch, batchJob?.status]);
 
   // ============================================================================
-  // Auth & Vault Handlers
+  // Auth Handlers (Login/Password Only)
   // ============================================================================
-  const handleGoogleSignIn = async (options?: {
-    loginHint?: string;
-    forceSelectAccount?: boolean;
-  }) => {
-    setGateError(null);
-    try {
-      await signInWithGoogle(options);
-      setRememberedGoogle(getRememberedGoogleAccount());
-    } catch (err) {
-      throw createFormattedAuthError(err, language);
-    }
-  };
-
-  const handleForgetRememberedGoogle = () => {
-    clearRememberedGoogleAccount();
-    setRememberedGoogle(null);
-  };
 
   const handleEmailSignIn = async (loginOrEmail: string, password: string) => {
     setGateError(null);
@@ -1137,241 +1165,6 @@ function NexusWorkspace() {
     } catch (err) {
       volatileLoginPasswordRef.current = null;
       throw createFormattedAuthError(err, language);
-    }
-  };
-
-  const handleCreateVault = async (
-    passphrase: string,
-    mode: 'manual' | 'auto' = 'manual',
-    rememberOnDevice = true,
-  ) => {
-    if (!firebaseUser) return;
-    const res = await authFetch('/api/vault/setup', {
-      method: 'POST',
-      body: JSON.stringify({ passphrase, timeoutMinutes: 30 }),
-    });
-    const data = await readJsonSafe<{
-      salt: string;
-      verifier: string;
-      hasBuiltInAi?: boolean;
-      error?: string;
-    }>(res);
-    if (!res.ok) throw new Error(data.error || t.statuses.error);
-
-    const newProfile: UserVaultProfile = {
-      uid: firebaseUser.uid,
-      email: firebaseUser.email || 'user@emaktabnexus.uz',
-      vaultSalt: data.salt,
-      vaultVerifier: data.verifier,
-      sessionTimeoutMinutes: 30,
-      preferredLanguage: language,
-    };
-
-    try {
-      await setDoc(doc(db, 'users', firebaseUser.uid), {
-        ...newProfile,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `users/${firebaseUser.uid}`);
-    }
-
-    volatilePassphraseRef.current = passphrase;
-    if (rememberOnDevice) {
-      saveDeviceVaultPassphrase(firebaseUser.uid, passphrase);
-    } else {
-      clearDeviceVaultPassphrase(firebaseUser.uid);
-    }
-    setRememberedVaultMode(firebaseUser.uid, mode);
-    setProfile(newProfile);
-    setVaultUnlocked(true);
-    setHasBuiltInAi(data.hasBuiltInAi ?? true);
-    void recordAudit(firebaseUser.uid, {
-      category: 'vault',
-      action: 'Vault Created',
-      details: 'Master Vault Passphrase initialized with AES-256-GCM.',
-      status: 'success',
-    });
-  };
-
-  const handleQuickCreateVault = async () => {
-    if (!firebaseUser) return;
-    const autoSecret = await deriveQuickVaultSecret(firebaseUser.uid);
-    await handleCreateVault(autoSecret, 'auto', true);
-  };
-
-  const handleUnlockVault = async (passphrase: string, rememberOnDevice = true) => {
-    if (!firebaseUser || !profile) return;
-    const derivedFromPass = await deriveQuickVaultSecret(firebaseUser.uid, passphrase);
-    const candidates = Array.from(new Set([passphrase, derivedFromPass]));
-
-    let matchedCandidate: string | null = null;
-    let matchedData: {
-      unlocked?: boolean;
-      hasGroqKeyInSession?: boolean;
-      hasBuiltInAi?: boolean;
-    } | null = null;
-
-    for (const candidate of candidates) {
-      const res = await authFetch('/api/vault/unlock', {
-        method: 'POST',
-        body: JSON.stringify({
-          passphrase: candidate,
-          vaultSalt: profile.vaultSalt,
-          vaultVerifier: profile.vaultVerifier,
-          timeoutMinutes: profile.sessionTimeoutMinutes,
-          encryptedGroq: groqSettings
-            ? {
-                encryptedApiKey: groqSettings.encryptedApiKey,
-                keyIv: groqSettings.keyIv,
-                keyTag: groqSettings.keyTag,
-              }
-            : null,
-        }),
-      });
-      const data = await readJsonSafe<{
-        unlocked?: boolean;
-        hasGroqKeyInSession?: boolean;
-        hasBuiltInAi?: boolean;
-        error?: string;
-      }>(res);
-      if (res.ok && data.unlocked !== false) {
-        matchedCandidate = candidate;
-        matchedData = data;
-        break;
-      }
-    }
-
-    if (!matchedCandidate || !matchedData) {
-      throw new Error(t.auth.wrongPassphrase);
-    }
-
-    volatilePassphraseRef.current = matchedCandidate;
-    if (rememberOnDevice) {
-      saveDeviceVaultPassphrase(firebaseUser.uid, matchedCandidate);
-    } else {
-      clearDeviceVaultPassphrase(firebaseUser.uid);
-    }
-    setVaultUnlocked(true);
-    setHasGroqKeyInSession(Boolean(matchedData.hasGroqKeyInSession));
-    setHasBuiltInAi(matchedData.hasBuiltInAi ?? true);
-    void recordAudit(firebaseUser.uid, {
-      category: 'auth',
-      action: 'Vault Unlocked',
-      details: 'Master Vault session unlocked in server memory.',
-      status: 'success',
-    });
-  };
-
-  const handleResetAndUnlockVault = async () => {
-    if (!firebaseUser) return;
-    const autoSecret = await deriveQuickVaultSecret(firebaseUser.uid);
-    const res = await authFetch('/api/vault/setup', {
-      method: 'POST',
-      body: JSON.stringify({
-        passphrase: autoSecret,
-        timeoutMinutes: profile?.sessionTimeoutMinutes || 30,
-      }),
-    });
-    const data = await readJsonSafe<{
-      salt: string;
-      verifier: string;
-      hasBuiltInAi?: boolean;
-      error?: string;
-    }>(res);
-    if (!res.ok) throw new Error(data.error || t.statuses.error);
-
-    if (profile) {
-      await updateDoc(doc(db, 'users', firebaseUser.uid), {
-        vaultSalt: data.salt,
-        vaultVerifier: data.verifier,
-        updatedAt: serverTimestamp(),
-      });
-      setProfile({ ...profile, vaultSalt: data.salt, vaultVerifier: data.verifier });
-    } else {
-      const freshProfile: UserVaultProfile = {
-        uid: firebaseUser.uid,
-        email: firebaseUser.email || 'user@emaktabnexus.uz',
-        vaultSalt: data.salt,
-        vaultVerifier: data.verifier,
-        sessionTimeoutMinutes: 30,
-        preferredLanguage: language,
-      };
-      await setDoc(doc(db, 'users', firebaseUser.uid), {
-        ...freshProfile,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      setProfile(freshProfile);
-    }
-
-    // Clear legacy ciphertexts encrypted under the forgotten vault key so future logins never fail decrypting them
-    const legacyAccounts = accounts.filter(
-      (a) => a.rememberAccount || a.encryptedPassword !== 'ephemeral',
-    );
-    await Promise.all(
-      legacyAccounts.map((acc) =>
-        updateDoc(doc(db, 'users', firebaseUser.uid, 'accounts', acc.id), {
-          label: acc.label,
-          username: acc.username,
-          encryptedPassword: 'ephemeral',
-          encryptionIv: 'ephemeral_iv',
-          encryptionTag: 'ephemeral_tag',
-          rememberAccount: false,
-          updatedAt: serverTimestamp(),
-        }).catch(() => {}),
-      ),
-    );
-    if (legacyAccounts.length > 0) {
-      setAccounts((prev) =>
-        prev.map((acc) => ({
-          ...acc,
-          encryptedPassword: 'ephemeral',
-          encryptionIv: 'ephemeral_iv',
-          encryptionTag: 'ephemeral_tag',
-          rememberAccount: false,
-        })),
-      );
-      showToast('info', t.accounts.unrememberedBanner);
-    }
-    if (groqSettings) {
-      await deleteDoc(doc(db, 'users', firebaseUser.uid, 'settings', 'groq')).catch(() => {});
-      setGroqSettings(null);
-      setHasGroqKeyInSession(false);
-    }
-
-    volatilePassphraseRef.current = autoSecret;
-    saveDeviceVaultPassphrase(firebaseUser.uid, autoSecret);
-    setRememberedVaultMode(firebaseUser.uid, 'auto');
-    setVaultUnlocked(true);
-    setHasBuiltInAi(data.hasBuiltInAi ?? true);
-    void recordAudit(firebaseUser.uid, {
-      category: 'security',
-      action: 'Vault Reset & Unlocked',
-      details: 'Re-initialized AES-256 vault in one-click recovery mode.',
-      status: 'warning',
-    });
-  };
-
-  const handleLockVault = async () => {
-    volatilePassphraseRef.current = null;
-    if (firebaseUser) {
-      setRememberedVaultMode(firebaseUser.uid, 'manual');
-      clearDeviceVaultPassphrase(firebaseUser.uid);
-    }
-    await authFetch('/api/vault/lock', { method: 'POST' }).catch(() => {});
-    setVaultUnlocked(false);
-    setHasGroqKeyInSession(false);
-    setSessions({});
-    setBatchJob(null);
-    if (firebaseUser) {
-      void recordAudit(firebaseUser.uid, {
-        category: 'security',
-        action: 'Vault Locked',
-        details: 'Vault locked manually; isolated browser contexts terminated.',
-        status: 'info',
-      });
     }
   };
 
@@ -2177,112 +1970,6 @@ function NexusWorkspace() {
     showToast('success', `${minutes} ${t.securitySettings.minutesUnit}`);
   };
 
-  const handleChangePassphrase = async (currentPassphrase: string, newPassphrase: string) => {
-    if (!firebaseUser || !profile) return;
-    const res = await authFetch('/api/vault/change-passphrase', {
-      method: 'POST',
-      body: JSON.stringify({
-        currentPassphrase,
-        newPassphrase,
-        vaultSalt: profile.vaultSalt,
-        vaultVerifier: profile.vaultVerifier,
-        timeoutMinutes: profile.sessionTimeoutMinutes,
-        accounts: accounts.map((a) => ({
-          id: a.id,
-          rememberAccount: a.rememberAccount,
-          encryptedPassword: a.encryptedPassword,
-          encryptionIv: a.encryptionIv,
-          encryptionTag: a.encryptionTag,
-        })),
-        groqSettings: groqSettings
-          ? {
-              encryptedApiKey: groqSettings.encryptedApiKey,
-              keyIv: groqSettings.keyIv,
-              keyTag: groqSettings.keyTag,
-            }
-          : null,
-      }),
-    });
-    const data = await readJsonSafe<{
-      salt: string;
-      verifier: string;
-      reencryptedAccounts?: Array<{
-        id: string;
-        encryptedPassword: string;
-        encryptionIv: string;
-        encryptionTag: string;
-      }>;
-      reencryptedGroq?: {
-        encryptedApiKey: string;
-        keyIv: string;
-        keyTag: string;
-      } | null;
-      error?: string;
-    }>(res);
-    if (!res.ok) throw new Error(data.error || t.auth.wrongPassphrase);
-
-    await updateDoc(doc(db, 'users', firebaseUser.uid), {
-      vaultSalt: data.salt,
-      vaultVerifier: data.verifier,
-      updatedAt: serverTimestamp(),
-    });
-    volatilePassphraseRef.current = newPassphrase;
-    if (getDeviceVaultPassphrase(firebaseUser.uid)) {
-      saveDeviceVaultPassphrase(firebaseUser.uid, newPassphrase);
-    }
-    setProfile({ ...profile, vaultSalt: data.salt, vaultVerifier: data.verifier });
-
-    for (const reenc of data.reencryptedAccounts || []) {
-      const target = accounts.find((a) => a.id === reenc.id);
-      if (!target) continue;
-      await updateDoc(doc(db, 'users', firebaseUser.uid, 'accounts', reenc.id), {
-        label: target.label,
-        username: target.username,
-        encryptedPassword: reenc.encryptedPassword,
-        encryptionIv: reenc.encryptionIv,
-        encryptionTag: reenc.encryptionTag,
-        rememberAccount: target.rememberAccount,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    setAccounts((prev) =>
-      prev.map((a) => {
-        const match = (data.reencryptedAccounts || []).find(
-          (r: { id: string }) => r.id === a.id,
-        );
-        return match
-          ? {
-              ...a,
-              encryptedPassword: match.encryptedPassword,
-              encryptionIv: match.encryptionIv,
-              encryptionTag: match.encryptionTag,
-            }
-          : a;
-      }),
-    );
-
-    if (data.reencryptedGroq && groqSettings) {
-      const nextGroq: GroqSettings = {
-        ...groqSettings,
-        encryptedApiKey: data.reencryptedGroq.encryptedApiKey,
-        keyIv: data.reencryptedGroq.keyIv,
-        keyTag: data.reencryptedGroq.keyTag,
-      };
-      await setDoc(doc(db, 'users', firebaseUser.uid, 'settings', 'groq'), {
-        ...nextGroq,
-        updatedAt: serverTimestamp(),
-      });
-      setGroqSettings(nextGroq);
-    }
-
-    await recordAudit(firebaseUser.uid, {
-      category: 'security',
-      action: 'Master Passphrase Rotated',
-      details: 'Re-encrypted all stored vault secrets with a new scrypt + AES-256 key.',
-      status: 'success',
-    });
-  };
-
   const handleClearHistory = async () => {
     if (!firebaseUser) return;
     await Promise.all(
@@ -2483,20 +2170,12 @@ function NexusWorkspace() {
       <AuthAndVaultGate
         firebaseUser={firebaseUser}
         authLoading={authLoading}
-        needsSetup={Boolean(firebaseUser && !profile)}
         language={language}
         onChangeLanguage={(lang) => void handleChangeLanguage(lang)}
         t={t}
-        rememberedGoogle={rememberedGoogle}
         rememberedLogin={rememberedLogin}
-        onGoogleSignIn={handleGoogleSignIn}
-        onForgetRememberedGoogle={handleForgetRememberedGoogle}
         onEmailSignIn={handleEmailSignIn}
         onEmailRegister={handleEmailRegister}
-        onCreateVault={(p, rem) => handleCreateVault(p, 'manual', rem)}
-        onQuickCreateVault={handleQuickCreateVault}
-        onUnlockVault={handleUnlockVault}
-        onResetVault={handleResetAndUnlockVault}
         onSignOut={handleLogout}
         error={gateError}
         workspaceError={workspaceLoadError}
@@ -2528,34 +2207,34 @@ function NexusWorkspace() {
   ).length;
 
   return (
-    <div className="min-h-screen text-slate-100 flex">
+    <div className="min-h-screen text-slate-900 flex">
       {/* Mobile Sidebar Backdrop */}
       {mobileNavOpen && (
         <div
           onClick={() => setMobileNavOpen(false)}
-          className="fixed inset-0 z-30 bg-black/70 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-30 bg-slate-900/35 backdrop-blur-xs lg:hidden"
         />
       )}
 
       {/* Sticky Full-Height Sidebar (256px Desktop + Mobile Slide-over) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-[256px] shrink-0 bg-[#090D17]/95 backdrop-blur-xl border-r border-white/[0.07] flex flex-col transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 w-[256px] shrink-0 bg-white border-r border-slate-200 flex flex-col transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           mobileNavOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="h-14 px-4 border-b border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+        <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-500 via-blue-600 to-blue-700 border border-blue-400/40 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_0_20px_rgba(59,130,246,0.4)] shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-blue-600 to-sky-500 flex items-center justify-center shadow-xs shadow-blue-600/25 shrink-0">
               <Shield className="w-3.5 h-3.5 text-white" />
             </div>
-            <span className="font-display text-sm font-bold tracking-tight text-white truncate">
+            <span className="font-display text-sm font-bold tracking-tight text-slate-900 truncate">
               {t.brandName}
             </span>
           </div>
           <button
             type="button"
             onClick={() => setMobileNavOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+            className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:text-slate-900 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -2564,7 +2243,7 @@ function NexusWorkspace() {
         <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
           {(['operations', 'config'] as const).map((grp) => (
             <div key={grp} className="space-y-1">
-              {grp === 'config' && <div className="mx-2 mb-2.5 border-t border-white/[0.06]" />}
+              {grp === 'config' && <div className="mx-2 mb-2.5 border-t border-slate-200" />}
               {navItems
                 .filter((item) => item.group === grp)
                 .map((item) => {
@@ -2580,12 +2259,12 @@ function NexusWorkspace() {
                         setSection(item.id);
                         setMobileNavOpen(false);
                       }}
-                      className={`group relative w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-medium transition-all duration-150 whitespace-nowrap cursor-pointer ${
+                      className={`group relative w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 whitespace-nowrap cursor-pointer ${
                         active
                           ? isAiTab
-                            ? 'bg-gradient-to-r from-violet-500/18 to-violet-500/5 text-violet-100 border border-violet-500/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                            : 'bg-gradient-to-r from-blue-500/18 to-blue-500/5 text-blue-100 border border-blue-500/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
-                          : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04] border border-transparent'
+                            ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-2xs'
+                            : 'bg-blue-50 text-blue-700 border border-blue-200 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 border border-transparent'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
@@ -2593,15 +2272,15 @@ function NexusWorkspace() {
                           className={`w-4 h-4 shrink-0 transition-colors ${
                             active
                               ? isAiTab
-                                ? 'text-violet-400'
-                                : 'text-blue-400'
-                              : 'text-slate-500 group-hover:text-slate-300'
+                                ? 'text-indigo-600'
+                                : 'text-blue-600'
+                              : 'text-slate-400 group-hover:text-slate-600'
                           }`}
                         />
                         <span className="truncate">{item.label}</span>
                       </span>
                       {item.id === 'live_browser' && activeSessionsCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 font-mono text-[10px] font-semibold text-emerald-300 tabular-nums shrink-0">
+                        <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 font-mono text-[10px] font-semibold text-emerald-700 tabular-nums shrink-0">
                           {activeSessionsCount}
                         </span>
                       )}
@@ -2612,24 +2291,16 @@ function NexusWorkspace() {
           ))}
         </nav>
 
-        <div className="p-3.5 border-t border-white/[0.07] space-y-2 shrink-0 bg-[#070A12]">
-          <div className="px-2 py-1 rounded-lg bg-white/[0.025] border border-white/[0.05] text-[11px] text-slate-300 truncate font-medium">
+        <div className="p-3.5 border-t border-slate-200 space-y-2 shrink-0 bg-slate-50/70">
+          <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-700 truncate font-semibold">
             {formatAccountHandle(firebaseUser.email) || firebaseUser.displayName}
           </div>
           <button
             type="button"
-            onClick={() => void handleLockVault()}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl nexus-btn-ghost text-xs font-medium text-slate-200 transition-colors cursor-pointer"
-          >
-            <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="truncate">{t.auth.lockVaultBtn}</span>
-          </button>
-          <button
-            type="button"
             onClick={() => void handleLogout()}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-transparent hover:bg-rose-500/10 border border-white/[0.06] hover:border-rose-500/30 text-xs font-medium text-slate-400 hover:text-rose-200 transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-semibold text-slate-600 hover:text-rose-700 transition-colors cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+            <LogOut className="w-3.5 h-3.5 text-rose-500 shrink-0" />
             <span className="truncate">{t.auth.signOutAndSwitch}</span>
           </button>
         </div>
@@ -2638,22 +2309,22 @@ function NexusWorkspace() {
       {/* Main Column */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Sticky 3-Zone Top Bar */}
-        <header className="sticky top-0 z-30 h-14 flex items-center justify-between gap-4 px-5 sm:px-6 border-b border-white/[0.07] bg-[#060910]/85 backdrop-blur-xl">
+        <header className="sticky top-0 z-30 h-14 flex items-center justify-between gap-4 px-5 sm:px-6 border-b border-slate-200 bg-white/90 backdrop-blur-md">
           {/* Zone 1: Mobile Menu + Breadcrumb */}
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-2 rounded-lg bg-[#0D121E] border border-white/[0.08] text-slate-300 cursor-pointer"
+              className="lg:hidden p-2 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 cursor-pointer"
             >
               <Menu className="w-4 h-4" />
             </button>
             <div className="flex items-center gap-2 text-xs whitespace-nowrap truncate">
               <span className="text-slate-500 hidden sm:inline font-medium">{t.brandName}</span>
-              <span aria-hidden="true" className="text-slate-600 hidden sm:inline">
+              <span aria-hidden="true" className="text-slate-300 hidden sm:inline">
                 /
               </span>
-              <span className="font-semibold text-white">{activeNavLabel}</span>
+              <span className="font-semibold text-slate-900">{activeNavLabel}</span>
             </div>
           </div>
 
@@ -2665,15 +2336,15 @@ function NexusWorkspace() {
               title={t.automationSettings.speedTitle}
               className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold tabular-nums transition-colors cursor-pointer ${
                 automationSettings.speedMultiplier >= 4
-                  ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
-                  : 'bg-blue-500/12 border-blue-500/30 text-blue-300 hover:bg-blue-500/20'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                  : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
               }`}
             >
               <Zap className="w-3 h-3 shrink-0" />
               <span>{automationSettings.speedMultiplier}x</span>
             </button>
 
-            <div className="flex items-center gap-0.5 p-1 bg-[#0C111C] border border-white/[0.08] rounded-lg shrink-0">
+            <div className="flex items-center gap-0.5 p-1 bg-slate-100 border border-slate-200 rounded-lg shrink-0">
               {(['uz', 'en', 'ru'] as Language[]).map((lang) => (
                 <button
                   key={lang}
@@ -2681,8 +2352,8 @@ function NexusWorkspace() {
                   onClick={() => void handleChangeLanguage(lang)}
                   className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     language === lang
-                      ? 'bg-blue-600 text-white shadow-[0_0_10px_rgba(37,99,235,0.4)]'
-                      : 'text-slate-400 hover:text-slate-100'
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
                   {lang.toUpperCase()}
@@ -2696,10 +2367,10 @@ function NexusWorkspace() {
             <button
               type="button"
               onClick={() => setSplitDockOpen((v) => !v)}
-              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 splitDockOpen
-                  ? 'bg-violet-600 text-white shadow-[0_0_16px_rgba(124,58,237,0.45)]'
-                  : 'nexus-btn-ghost text-slate-200'
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'nexus-btn-ghost text-slate-700'
               }`}
             >
               <Columns2 className="w-3.5 h-3.5" />
@@ -2714,19 +2385,19 @@ function NexusWorkspace() {
         {toast && (
           <div className="px-5 sm:px-6 pt-4 max-w-[1440px] w-full mx-auto">
             <div
-              className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-4 shadow-lg backdrop-blur-md ${
+              className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-4 shadow-sm ${
                 toast.type === 'error'
-                  ? 'bg-rose-500/12 border-rose-500/35 text-rose-200'
+                  ? 'bg-rose-50 border-rose-200 text-rose-800'
                   : toast.type === 'success'
-                    ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-200'
-                    : 'bg-blue-500/12 border-blue-500/35 text-blue-200'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-blue-50 border-blue-200 text-blue-800'
               }`}
             >
-              <span className="font-medium">{toast.text}</span>
+              <span className="font-semibold">{toast.text}</span>
               <button
                 type="button"
                 onClick={() => setToast(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="text-slate-500 hover:text-slate-900 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -2876,20 +2547,18 @@ function NexusWorkspace() {
           {section === 'security_settings' && (
             <SecuritySettingsView
               t={t}
-              sessionTimeoutMinutes={profile?.sessionTimeoutMinutes || 30}
+              sessionTimeoutMinutes={profile?.sessionTimeoutMinutes || 1440}
               automationSettings={automationSettings}
               onSaveAutomationSettings={handleSaveAutomationSettings}
               onOpenApiSettings={() => setSection('api_settings')}
               onUpdateTimeout={handleUpdateTimeout}
-              onChangePassphrase={handleChangePassphrase}
-              onLockVault={handleLockVault}
               onLogout={handleLogout}
             />
           )}
 
           {/* Optional Dual-Window Split Dock: LIVE BROWSER ACTIVITY + AI EXECUTION CENTER */}
           {splitDockOpen && (
-            <section className="pt-6 border-t border-white/[0.07] grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <section className="pt-6 border-t border-slate-200 grid grid-cols-1 xl:grid-cols-2 gap-6">
               <LiveBrowserWindow
                 t={t}
                 accounts={accounts}

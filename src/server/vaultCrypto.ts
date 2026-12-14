@@ -57,12 +57,12 @@ export function verifyPassphrase(passphrase: string, saltHex: string, expectedVe
   return candidateKey;
 }
 
-export function openVaultSession(uid: string, key: Buffer, timeoutMinutes = 30): VaultSession {
+export function openVaultSession(uid: string, key: Buffer, timeoutMinutes = 1440): VaultSession {
   const existing = vaultSessions.get(uid);
   if (existing) {
     existing.key.fill(0);
   }
-  const safeTimeout = Math.min(1440, Math.max(5, Math.round(timeoutMinutes)));
+  const safeTimeout = Math.min(1440, Math.max(15, Math.round(timeoutMinutes || 1440)));
   const now = Date.now();
   const session: VaultSession = {
     uid,
@@ -74,6 +74,14 @@ export function openVaultSession(uid: string, key: Buffer, timeoutMinutes = 30):
   };
   vaultSessions.set(uid, session);
   return session;
+}
+
+export function touchVaultSession(uid: string): void {
+  const session = vaultSessions.get(uid);
+  if (!session) return;
+  const now = Date.now();
+  session.lastActiveAt = now;
+  session.expiresAt = now + session.timeoutMinutes * 60 * 1000;
 }
 
 export function getVaultSession(uid: string): VaultSession | null {
@@ -91,7 +99,7 @@ export function getVaultSession(uid: string): VaultSession | null {
 export function updateVaultTimeout(uid: string, timeoutMinutes: number): VaultSession | null {
   const session = getVaultSession(uid);
   if (!session) return null;
-  const safeTimeout = Math.min(1440, Math.max(5, Math.round(timeoutMinutes)));
+  const safeTimeout = Math.min(1440, Math.max(15, Math.round(timeoutMinutes)));
   session.timeoutMinutes = safeTimeout;
   session.expiresAt = Date.now() + safeTimeout * 60 * 1000;
   return session;
@@ -141,9 +149,17 @@ export function maskApiKey(apiKey: string): string {
   return `${trimmed.slice(0, 4)}••••${trimmed.slice(-4)}`;
 }
 
-export function sweepExpiredVaultSessions(onExpire: (uid: string) => void): void {
+export function sweepExpiredVaultSessions(
+  onExpire: (uid: string) => void,
+  isUidActive?: (uid: string) => boolean,
+): void {
   const now = Date.now();
   for (const [uid, session] of vaultSessions.entries()) {
+    if (isUidActive && isUidActive(uid)) {
+      session.lastActiveAt = now;
+      session.expiresAt = now + session.timeoutMinutes * 60 * 1000;
+      continue;
+    }
     if (now > session.expiresAt) {
       lockVaultSession(uid);
       onExpire(uid);

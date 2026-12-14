@@ -83,41 +83,41 @@ export function OverviewView({
     {
       label: t.overview.totalAccounts,
       value: totalAccounts,
-      accent: 'text-white',
-      iconColor: 'text-slate-300',
-      iconBg: 'bg-white/[0.04] border-white/[0.08]',
+      accent: 'text-slate-900',
+      iconColor: 'text-blue-600',
+      iconBg: 'bg-blue-50 border-blue-200',
       icon: Users,
     },
     {
       label: t.overview.connectedAccounts,
       value: connectedCount,
-      accent: 'text-emerald-400',
-      iconColor: 'text-emerald-400',
-      iconBg: 'bg-emerald-500/12 border-emerald-500/25',
+      accent: 'text-emerald-700',
+      iconColor: 'text-emerald-600',
+      iconBg: 'bg-emerald-50 border-emerald-200',
       icon: CheckCircle2,
     },
     {
       label: t.overview.disconnectedAccounts,
       value: disconnectedCount,
-      accent: 'text-slate-300',
-      iconColor: 'text-slate-400',
-      iconBg: 'bg-white/[0.03] border-white/[0.07]',
+      accent: 'text-slate-600',
+      iconColor: 'text-slate-500',
+      iconBg: 'bg-slate-100 border-slate-200',
       icon: WifiOff,
     },
     {
       label: t.overview.activeOperations,
       value: activeOps,
-      accent: 'text-blue-400',
-      iconColor: 'text-blue-400',
-      iconBg: 'bg-blue-500/12 border-blue-500/25',
+      accent: 'text-blue-700',
+      iconColor: 'text-blue-600',
+      iconBg: 'bg-blue-50 border-blue-200',
       icon: Activity,
     },
     {
       label: t.overview.completedOperations,
       value: completedOps,
-      accent: 'text-violet-400',
-      iconColor: 'text-violet-400',
-      iconBg: 'bg-violet-500/12 border-violet-500/25',
+      accent: 'text-indigo-700',
+      iconColor: 'text-indigo-600',
+      iconBg: 'bg-indigo-50 border-indigo-200',
       icon: Bot,
     },
   ];
@@ -135,10 +135,10 @@ export function OverviewView({
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-white tracking-tight">
+          <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
             {t.overview.title}
           </h1>
-          <p className="text-sm text-slate-400 mt-1">{t.overview.subtitle}</p>
+          <p className="text-sm text-slate-600 mt-1">{t.overview.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -160,17 +160,17 @@ export function OverviewView({
           <button
             type="button"
             onClick={() => onNavigate('live_browser')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl nexus-btn-ghost text-xs font-medium text-slate-200 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl nexus-btn-ghost text-xs font-semibold text-slate-700 transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Globe className="w-3.5 h-3.5 text-blue-400" />
+            <Globe className="w-3.5 h-3.5 text-blue-600" />
             <span>{t.overview.openLiveWindow}</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigate('ai_assistant')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl nexus-btn-ghost text-xs font-medium text-slate-200 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl nexus-btn-ghost text-xs font-semibold text-slate-700 transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Bot className="w-3.5 h-3.5 text-violet-400" />
+            <Bot className="w-3.5 h-3.5 text-indigo-600" />
             <span>{t.overview.openAiConsole}</span>
           </button>
         </div>
@@ -183,10 +183,10 @@ export function OverviewView({
           return (
             <div
               key={item.label}
-              className="p-4 rounded-2xl nexus-panel hover:border-white/[0.14] transition-colors flex flex-col justify-between gap-3.5"
+              className="p-4 rounded-2xl nexus-panel hover:border-blue-300 transition-colors flex flex-col justify-between gap-3.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-400 truncate">{item.label}</span>
+                <span className="text-xs font-medium text-slate-600 truncate">{item.label}</span>
                 <div
                   className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${item.iconBg}`}
                 >
@@ -206,10 +206,10 @@ export function OverviewView({
         <div className="lg:col-span-6 p-5 rounded-2xl nexus-panel flex flex-col justify-between gap-3.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-blue-500/12 border border-blue-500/25 flex items-center justify-center shrink-0">
-                <CalendarClock className="w-4 h-4 text-blue-400" />
+              <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
+                <CalendarClock className="w-4 h-4 text-blue-600" />
               </div>
-              <h2 className="font-display text-sm font-semibold text-white truncate">
+              <h2 className="font-display text-sm font-semibold text-slate-900 truncate">
                 {t.scheduler.title}
               </h2>
             </div>
@@ -220,20 +220,20 @@ export function OverviewView({
               }
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
-            <div className="font-mono text-slate-200 tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+            <div className="font-mono text-slate-800 font-medium tabular-nums">
               {schedulerSettings.dailyTime} · {schedulerSettings.timezone}
             </div>
             <button
               type="button"
               onClick={() => onNavigate('accounts')}
-              className="text-blue-400 hover:text-blue-300 font-medium cursor-pointer"
+              className="text-blue-600 hover:text-blue-700 font-semibold cursor-pointer"
             >
               {t.nav.accounts}
             </button>
           </div>
           {schedulerSettings.lastRunDate && (
-            <div className="text-[11px] font-mono text-slate-400 truncate">
+            <div className="text-[11px] font-mono text-slate-500 truncate">
               {t.scheduler.lastRunLabel}: {schedulerSettings.lastRunDate} ·{' '}
               {schedulerSettings.lastRunSummary}
             </div>
@@ -243,13 +243,13 @@ export function OverviewView({
         <div className="lg:col-span-6 p-5 rounded-2xl nexus-panel flex flex-col justify-between gap-3.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/12 border border-emerald-500/25 flex items-center justify-center shrink-0">
-                <Zap className="w-4 h-4 text-emerald-400" />
+              <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+                <Zap className="w-4 h-4 text-emerald-600" />
               </div>
-              <h2 className="font-display text-sm font-semibold text-white truncate">
+              <h2 className="font-display text-sm font-semibold text-slate-900 truncate">
                 {t.scheduler.batchTitle}
               </h2>
-              <span className="px-2 py-0.5 rounded-md bg-white/[0.04] border border-white/[0.08] font-mono text-[10px] font-semibold text-blue-300 tabular-nums">
+              <span className="px-2 py-0.5 rounded-md bg-blue-50 border border-blue-200 font-mono text-[10px] font-semibold text-blue-700 tabular-nums">
                 {batchJob?.speedMultiplier || speedMultiplier}x
               </span>
             </div>
@@ -259,20 +259,20 @@ export function OverviewView({
                 label={t.statuses[batchJob.status as keyof typeof t.statuses] || batchJob.status}
               />
             ) : (
-              <span className="text-xs text-slate-500">{t.common.noData}</span>
+              <span className="text-xs text-slate-400">{t.common.noData}</span>
             )}
           </div>
 
           {batchJob ? (
             <>
-              <div className="h-2 w-full rounded-full bg-[#060910] overflow-hidden border border-white/[0.07]">
+              <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden border border-slate-200">
                 <div
                   style={{ width: `${batchPct}%` }}
-                  className="h-full bg-gradient-to-r from-blue-500 to-emerald-400 transition-all duration-300"
+                  className="h-full bg-gradient-to-r from-blue-600 to-emerald-500 transition-all duration-300"
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono tabular-nums">
-                <span className="text-slate-300">
+                <span className="text-slate-700">
                   {batchJob.completed}/{batchJob.total} ({batchPct}%) · {t.scheduler.succeededLabel}:{' '}
                   {batchJob.succeeded}
                   {typeof batchJob.elapsedMs === 'number' && batchJob.elapsedMs > 0
@@ -282,14 +282,14 @@ export function OverviewView({
                 <button
                   type="button"
                   onClick={() => onNavigate('live_browser')}
-                  className="font-sans text-xs font-medium text-blue-400 hover:text-blue-300 cursor-pointer"
+                  className="font-sans text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
                 >
                   {t.overview.openLiveWindow}
                 </button>
               </div>
             </>
           ) : (
-            <div className="flex items-center justify-between gap-3 text-xs text-slate-400">
+            <div className="flex items-center justify-between gap-3 text-xs text-slate-600">
               <span>
                 {accounts.length > 0
                   ? `${accounts.length} · ${t.accounts.connectAll}`
@@ -298,7 +298,7 @@ export function OverviewView({
               <button
                 type="button"
                 onClick={() => onNavigate('live_browser')}
-                className="text-blue-400 hover:text-blue-300 font-medium whitespace-nowrap shrink-0 cursor-pointer"
+                className="text-blue-600 hover:text-blue-700 font-semibold whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {t.overview.openLiveWindow}
               </button>
@@ -312,24 +312,24 @@ export function OverviewView({
         {/* Session Distribution */}
         <div className="lg:col-span-5 p-5 rounded-2xl nexus-panel flex flex-col justify-between gap-5">
           <div className="space-y-4">
-            <h2 className="font-display text-base font-semibold text-white">
+            <h2 className="font-display text-base font-semibold text-slate-900">
               {t.overview.sessionDistribution}
             </h2>
 
             {totalAccounts === 0 ? (
               <div className="py-8 text-center space-y-3">
-                <p className="text-sm text-slate-400">{t.overview.emptyAccountsHint}</p>
+                <p className="text-sm text-slate-500">{t.overview.emptyAccountsHint}</p>
                 <button
                   type="button"
                   onClick={() => onNavigate('accounts')}
-                  className="px-4 py-2 rounded-xl nexus-btn-primary text-xs font-medium text-white transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl nexus-btn-primary text-xs font-semibold text-white transition-colors cursor-pointer"
                 >
                   {t.accounts.addAccount}
                 </button>
               </div>
             ) : (
               <>
-                <div className="h-2.5 w-full rounded-full overflow-hidden bg-[#060910] border border-white/[0.07] flex">
+                <div className="h-2.5 w-full rounded-full overflow-hidden bg-slate-100 border border-slate-200 flex">
                   {connectedPct > 0 && (
                     <div
                       style={{ width: `${connectedPct}%` }}
@@ -351,12 +351,12 @@ export function OverviewView({
                   {disconnectedPct > 0 && (
                     <div
                       style={{ width: `${disconnectedPct}%` }}
-                      className="h-full bg-slate-700/80 transition-all duration-300"
+                      className="h-full bg-slate-300 transition-all duration-300"
                     />
                   )}
                 </div>
 
-                <div className="divide-y divide-white/[0.06]">
+                <div className="divide-y divide-slate-200/80">
                   {accounts.slice(0, 8).map((acc) => {
                     const live = sessions[acc.id];
                     const st = live?.status || acc.lastStatus || 'disconnected';
@@ -372,13 +372,13 @@ export function OverviewView({
                         className="py-2.5 flex items-center justify-between gap-3 text-xs"
                       >
                         <div className="min-w-0">
-                          <div className="font-medium text-slate-200 truncate flex items-center gap-1.5">
+                          <div className="font-semibold text-slate-900 truncate flex items-center gap-1.5">
                             <span className="truncate">{acc.label}</span>
                             {portalType === 'mobile' && (
-                              <Smartphone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              <Smartphone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                             )}
                             {portalType === 'desktop' && (
-                              <Monitor className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                              <Monitor className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                             )}
                           </div>
                           <div className="text-slate-500 truncate font-mono text-[11px]">
@@ -406,33 +406,33 @@ export function OverviewView({
         {/* Recent Activity Feed */}
         <div className="lg:col-span-7 p-5 rounded-2xl nexus-panel flex flex-col gap-4">
           <div className="flex items-center justify-between gap-4">
-            <h2 className="font-display text-base font-semibold text-white">
+            <h2 className="font-display text-base font-semibold text-slate-900">
               {t.overview.recentActivity}
             </h2>
             <button
               type="button"
               onClick={() => onNavigate('activity_history')}
-              className="text-xs font-medium text-blue-400 hover:text-blue-300 whitespace-nowrap cursor-pointer"
+              className="text-xs font-semibold text-blue-600 hover:text-blue-700 whitespace-nowrap cursor-pointer"
             >
               {t.nav.activityHistory}
             </button>
           </div>
 
           {activities.length === 0 ? (
-            <div className="py-10 text-center text-sm text-slate-500">{t.common.noData}</div>
+            <div className="py-10 text-center text-sm text-slate-400">{t.common.noData}</div>
           ) : (
-            <div className="divide-y divide-white/[0.06]">
+            <div className="divide-y divide-slate-200/80">
               {activities.slice(0, 8).map((act) => (
                 <div key={act.id} className="py-3 flex items-start justify-between gap-4">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 text-xs">
-                      <span className="font-medium text-slate-200">{act.action}</span>
-                      <span aria-hidden="true" className="text-slate-600">
+                      <span className="font-semibold text-slate-900">{act.action}</span>
+                      <span aria-hidden="true" className="text-slate-300">
                         ·
                       </span>
-                      <span className="text-slate-400 truncate">{act.accountLabel || 'System'}</span>
+                      <span className="text-slate-500 truncate">{act.accountLabel || 'System'}</span>
                     </div>
-                    <p className="text-xs text-slate-400 line-clamp-1">{act.details}</p>
+                    <p className="text-xs text-slate-600 line-clamp-1">{act.details}</p>
                   </div>
                   <span className="font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap shrink-0">
                     {new Date(act.createdAt).toLocaleTimeString([], {

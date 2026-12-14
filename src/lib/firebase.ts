@@ -3,11 +3,9 @@ import {
   browserLocalPersistence,
   createUserWithEmailAndPassword,
   getAuth,
-  GoogleAuthProvider,
   sendEmailVerification,
   setPersistence,
   signInWithEmailAndPassword,
-  signInWithPopup,
   signOut,
   updateProfile,
   type User,
@@ -41,77 +39,19 @@ function createFirestoreInstance(): Firestore {
 }
 
 export const db = createFirestoreInstance();
-export const googleAuthProvider = new GoogleAuthProvider();
 
 void setPersistence(auth, browserLocalPersistence).catch(() => {});
 
-const GOOGLE_MEMORY_KEY = 'nexus_remembered_google_account';
 const LOGIN_MEMORY_KEY = 'nexus_remembered_login_account';
 const VAULT_MODE_PREFIX = 'nexus_vault_mode_';
 const DEVICE_VAULT_PREFIX = 'nexus_device_vault_';
 const SYNTHETIC_LOGIN_DOMAIN = 'user.emaktabnexus.uz';
-
-export interface RememberedGoogleAccount {
-  uid: string;
-  email: string;
-  displayName: string;
-  photoURL: string;
-  lastSignedInAt: string;
-}
 
 export interface RememberedLoginAccount {
   loginInput: string;
   resolvedEmail: string;
   displayName: string;
   lastSignedInAt: string;
-}
-
-export function getRememberedGoogleAccount(): RememberedGoogleAccount | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(GOOGLE_MEMORY_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<RememberedGoogleAccount>;
-    if (!parsed.email || typeof parsed.email !== 'string') return null;
-    return {
-      uid: typeof parsed.uid === 'string' ? parsed.uid : '',
-      email: parsed.email,
-      displayName: typeof parsed.displayName === 'string' ? parsed.displayName : parsed.email,
-      photoURL: typeof parsed.photoURL === 'string' ? parsed.photoURL : '',
-      lastSignedInAt: typeof parsed.lastSignedInAt === 'string' ? parsed.lastSignedInAt : '',
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function saveRememberedGoogleAccount(user: User): RememberedGoogleAccount | null {
-  if (typeof window === 'undefined' || !user.email) return null;
-  const isGoogle = user.providerData?.some((p) => p.providerId === 'google.com');
-  if (!isGoogle) return null;
-
-  const entry: RememberedGoogleAccount = {
-    uid: user.uid,
-    email: user.email,
-    displayName: user.displayName || user.email.split('@')[0] || user.email,
-    photoURL: user.photoURL || '',
-    lastSignedInAt: new Date().toISOString(),
-  };
-  try {
-    window.localStorage.setItem(GOOGLE_MEMORY_KEY, JSON.stringify(entry));
-  } catch {
-    // Ignore storage quota errors
-  }
-  return entry;
-}
-
-export function clearRememberedGoogleAccount(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.removeItem(GOOGLE_MEMORY_KEY);
-  } catch {
-    // Ignore
-  }
 }
 
 export function getRememberedLoginAccount(): RememberedLoginAccount | null {
@@ -169,26 +109,6 @@ export function resolveAuthEmail(loginOrEmail: string): string {
   return `${normalized}@${SYNTHETIC_LOGIN_DOMAIN}`;
 }
 
-export const signInWithGoogle = async (options?: {
-  loginHint?: string;
-  forceSelectAccount?: boolean;
-}) => {
-  const provider = new GoogleAuthProvider();
-  const customParams: Record<string, string> = {};
-  if (options?.loginHint) {
-    customParams.login_hint = options.loginHint;
-  }
-  if (options?.forceSelectAccount) {
-    customParams.prompt = 'select_account';
-  }
-  if (Object.keys(customParams).length > 0) {
-    provider.setCustomParameters(customParams);
-  }
-  const cred = await signInWithPopup(auth, provider);
-  saveRememberedGoogleAccount(cred.user);
-  return cred;
-};
-
 export const signInWithEmailOrLogin = async (loginOrEmail: string, password: string) => {
   const email = resolveAuthEmail(loginOrEmail);
   const cred = await signInWithEmailAndPassword(auth, email, password);
@@ -242,7 +162,7 @@ export function clearDeviceVaultPassphrase(uid: string): void {
   }
 }
 
-export async function deriveQuickVaultSecret(uid: string, secret = 'google-quick-vault'): Promise<string> {
+export async function deriveQuickVaultSecret(uid: string, secret = 'nexus-auto-key'): Promise<string> {
   const input = `emaktab-nexus-vault-v1:${uid}:${secret}`;
   if (typeof window !== 'undefined' && window.crypto?.subtle) {
     const data = new TextEncoder().encode(input);
@@ -321,12 +241,12 @@ export function formatFirebaseAuthError(err: unknown, lang: Language): string {
 
   if (code === 'auth/operation-not-allowed') {
     if (lang === 'uz') {
-      return 'Firebase Console’da Email/Password usuli hali yoqilmagan. Authentication → Sign-in method → Email/Password bo‘limini yoqing yoki Google orqali kiring.';
+      return 'Firebase Console’da Email/Password usuli hali yoqilmagan. Authentication → Sign-in method → Email/Password bo‘limini yoqing.';
     }
     if (lang === 'ru') {
-      return 'Вход по логину/паролю ещё не включён в Firebase Console. Включите Email/Password в Authentication → Sign-in method или войдите через Google.';
+      return 'Вход по логину и паролю ещё не включён в Firebase Console. Включите Email/Password в Authentication → Sign-in method.';
     }
-    return 'Email/Password sign-in is not enabled yet in Firebase Console. Enable Email/Password under Authentication → Sign-in method, or sign in with Google.';
+    return 'Email/Password sign-in is not enabled yet in Firebase Console. Enable Email/Password under Authentication → Sign-in method.';
   }
 
   if (code === 'auth/existing-account-wrong-password' || rawMessage === 'EXISTING_ACCOUNT_WRONG_PASSWORD') {
@@ -371,21 +291,15 @@ export function formatFirebaseAuthError(err: unknown, lang: Language): string {
     return 'Too many attempts. Please wait a moment and try again.';
   }
 
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    if (lang === 'uz') return 'Google kirish oynasi yopildi. Qayta urinib ko‘ring.';
-    if (lang === 'ru') return 'Окно входа Google было закрыто. Попробуйте ещё раз.';
-    return 'Google sign-in popup was closed. Please try again.';
-  }
-
   if (code === 'auth/unauthorized-domain') {
     const host = typeof window !== 'undefined' ? window.location.hostname : '';
     if (lang === 'uz') {
-      return `Ushbu domen (${host || 'joriy manzil'}) Firebase Console’da ruxsat etilgan domenlarga qo‘shilmagan. Authentication → Settings → Authorized domains bo‘limiga "${host}" ni qo‘shing yoki «Login / Parol» orqali kiring.`;
+      return `Ushbu domen (${host || 'joriy manzil'}) Firebase Console’da ruxsat etilgan domenlarga qo‘shilmagan. Authentication → Settings → Authorized domains bo‘limiga "${host}" ni qo‘shing.`;
     }
     if (lang === 'ru') {
-      return `Домен (${host || 'текущий адрес'}) не добавлен в разрешённые в Firebase Console. Добавьте "${host}" в Authentication → Settings → Authorized domains или войдите через «Логин / Пароль».`;
+      return `Домен (${host || 'текущий адрес'}) не добавлен в разрешённые в Firebase Console. Добавьте "${host}" в Authentication → Settings → Authorized domains.`;
     }
-    return `Domain (${host || 'current host'}) is not in Firebase Authorized domains. Add "${host}" under Authentication → Settings → Authorized domains, or use Login / Password.`;
+    return `Domain (${host || 'current host'}) is not in Firebase Authorized domains. Add "${host}" under Authentication → Settings → Authorized domains.`;
   }
 
   return rawMessage || 'Authentication failed.';
