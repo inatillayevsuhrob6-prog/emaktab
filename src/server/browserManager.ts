@@ -1488,13 +1488,15 @@ class BrowserSessionManager extends EventEmitter {
               await this.captureFrame(session, true);
             }
           }
-        } else {
-          // NEVER leave the live viewport on a blank white Dnevnik screen — return cleanly to /userfeed
-          session.currentOperation = 'Returning to /userfeed so grades remain visible';
+        }
+
+        // Always return cleanly to eMaktab home page (/userfeed) after inspecting grades/diary
+        if (!session.page.isClosed() && !session.page.url().includes('userfeed')) {
+          session.currentOperation = 'Returning to eMaktab home page (/userfeed)';
           this.pushTimeline(
             session,
             'info',
-            'Diary tab rendered empty/white viewport; returned to eMaktab feed grades view.',
+            'Grades check complete; returning to eMaktab home page (/userfeed).',
           );
           await session.page
             .goto('https://emaktab.uz/userfeed', { waitUntil: 'domcontentloaded', timeout: 10000 })
@@ -1507,8 +1509,8 @@ class BrowserSessionManager extends EventEmitter {
       }
 
       session.currentUrl = session.page.url();
-      session.currentOperation = `Grades inspected (${session.currentUrl})`;
-      this.pushTimeline(session, 'success', `Inspected student grades on ${session.currentUrl}`);
+      session.currentOperation = `Grades inspected · Home (${session.currentUrl})`;
+      this.pushTimeline(session, 'success', `Completed grades check on ${session.currentUrl}`);
       this.emitSessionUpdate(session);
     } catch {
       // Non-fatal: keep authenticated session active even if grade navigation timed out

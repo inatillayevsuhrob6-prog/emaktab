@@ -220,6 +220,7 @@ export interface Translations {
     failedLabel: string;
     speedEngineLabel: string;
     batchDurationLabel: string;
+    batchCompletedHomeToast: string;
   };
   liveBrowser: {
     windowTitle: string;
@@ -583,6 +584,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       failedLabel: 'Xato',
       speedEngineLabel: 'Tezlik',
       batchDurationLabel: 'Vaqt',
+      batchCompletedHomeToast: 'Yakunlandi ({succeeded}/{total}) — bosh sahifaga qaytildi.',
     },
     liveBrowser: {
       windowTitle: 'LIVE BROWSER ACTIVITY',
@@ -955,6 +957,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       failedLabel: 'Failed',
       speedEngineLabel: 'Speed',
       batchDurationLabel: 'Elapsed',
+      batchCompletedHomeToast: 'Completed ({succeeded}/{total}) — returned to overview.',
     },
     liveBrowser: {
       windowTitle: 'LIVE BROWSER ACTIVITY',
@@ -1327,6 +1330,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       failedLabel: 'Ошибки',
       speedEngineLabel: 'Скорость',
       batchDurationLabel: 'Время',
+      batchCompletedHomeToast: 'Завершено ({succeeded}/{total}) — возврат на главную.',
     },
     liveBrowser: {
       windowTitle: 'LIVE BROWSER ACTIVITY',

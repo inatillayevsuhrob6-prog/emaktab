@@ -192,8 +192,11 @@ function NexusWorkspace() {
 
   const persistedRunsRef = useRef<Set<string>>(new Set());
   const persistedBatchesRef = useRef<Set<string>>(new Set());
+  const redirectedBatchIdsRef = useRef<Set<string>>(new Set());
   const autoFollowRef = useRef(true);
   autoFollowRef.current = autoFollowBatch;
+  const sectionRef = useRef<DashboardSection>(section);
+  sectionRef.current = section;
   const volatilePassphraseRef = useRef<string | null>(null);
   const volatileLoginPasswordRef = useRef<string | null>(null);
   const lastSseAtRef = useRef<number>(0);
@@ -890,7 +893,11 @@ function NexusWorkspace() {
                 }
                 setSessions(map);
                 if (payload.batchJob) {
-                  setBatchJob(payload.batchJob as BatchLoginJob);
+                  const initJob = payload.batchJob as BatchLoginJob;
+                  if (initJob.status === 'completed' || initJob.status === 'stopped') {
+                    redirectedBatchIdsRef.current.add(initJob.jobId);
+                  }
+                  setBatchJob(initJob);
                 }
                 if (Array.isArray(payload.runs) && payload.runs.length > 0) {
                   setRuns((prev) => {
@@ -1135,6 +1142,46 @@ function NexusWorkspace() {
       clearInterval(timer);
     };
   }, [hasActiveBrowserOrBatch, batchJob?.status]);
+
+  // Return to Overview (Home) automatically after a batch login job finishes cleanly
+  const batchJobId = batchJob?.jobId;
+  const batchStatus = batchJob?.status;
+  const batchRequiresAction = batchJob?.requiresAction ?? 0;
+  const batchFailed = batchJob?.failed ?? 0;
+  const batchSucceeded = batchJob?.succeeded ?? 0;
+  const batchTotal = batchJob?.total ?? 0;
+
+  useEffect(() => {
+    if (!batchJobId || batchStatus !== 'completed') return;
+    if (batchRequiresAction > 0 || batchFailed > 0) return;
+    if (redirectedBatchIdsRef.current.has(batchJobId)) return;
+
+    const timer = window.setTimeout(() => {
+      redirectedBatchIdsRef.current.add(batchJobId);
+      if (sectionRef.current === 'live_browser') {
+        setSection('overview');
+        showToast(
+          'success',
+          t.scheduler.batchCompletedHomeToast
+            .replace('{succeeded}', String(batchSucceeded))
+            .replace('{total}', String(batchTotal)),
+        );
+      }
+    }, 1500);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    batchJobId,
+    batchStatus,
+    batchRequiresAction,
+    batchFailed,
+    batchSucceeded,
+    batchTotal,
+    showToast,
+    t.scheduler.batchCompletedHomeToast,
+  ]);
 
   // ============================================================================
   // Auth Handlers (Login/Password Only)
