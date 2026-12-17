@@ -279,11 +279,14 @@ function startBatchLoginJob(params: {
   void (async () => {
     let nextIdx = 0;
 
+    const isCurrentJob = () => activeBatchJobs.get(params.uid) === job;
+
     const runWorker = async () => {
       while (true) {
-        while (job.paused && !job.stopped) {
+        while (job.paused && !job.stopped && isCurrentJob()) {
           await new Promise((r) => setTimeout(r, 250));
         }
+        if (!isCurrentJob()) break;
 
         const idx = nextIdx++;
         if (idx >= validAccounts.length) break;
@@ -312,7 +315,9 @@ function startBatchLoginJob(params: {
         item.status = 'connecting';
         item.updatedAt = new Date().toISOString();
         job.elapsedMs = Date.now() - jobStartMs;
-        sendSseEvent(params.uid, 'batch:update', job);
+        if (isCurrentJob()) {
+          sendSseEvent(params.uid, 'batch:update', job);
+        }
 
         try {
           let plain: string;
@@ -384,10 +389,12 @@ function startBatchLoginJob(params: {
         const stillConnecting = job.items.find((it) => it.status === 'connecting');
         job.activeAccountId = stillConnecting?.accountId || null;
         job.activeAccountLabel = stillConnecting?.accountLabel || null;
-        sendSseEvent(params.uid, 'batch:update', job);
+        if (isCurrentJob()) {
+          sendSseEvent(params.uid, 'batch:update', job);
+        }
 
         const gapMs = speed >= 5 ? 0 : speed === 4 ? 20 : speed === 3 ? 60 : speed === 2 ? 120 : 220;
-        if (gapMs > 0 && !job.stopped && nextIdx < validAccounts.length) {
+        if (gapMs > 0 && !job.stopped && isCurrentJob() && nextIdx < validAccounts.length) {
           await new Promise((r) => setTimeout(r, gapMs));
         }
       }
@@ -395,6 +402,7 @@ function startBatchLoginJob(params: {
 
     await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
 
+    if (!isCurrentJob()) return;
     job.activeAccountId = null;
     job.activeAccountLabel = null;
     job.elapsedMs = Date.now() - jobStartMs;

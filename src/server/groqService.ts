@@ -14,8 +14,20 @@ export const GROQ_MODELS: GroqModelOption[] = [
   { id: 'gemma2-9b-it', label: 'Gemma 2 9B IT', contextWindow: '8K' },
 ];
 
-export const BUILT_IN_GEMINI_MODEL = 'gemini-4-hydrogen';
+export const BUILT_IN_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 export const BUILT_IN_GEMINI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(label)), timeoutMs);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
 
 export type SafeActionType =
   | 'connect_account'
@@ -103,56 +115,66 @@ export async function readVerificationCodeWithGemini(
     return { code: '', confidence: 'none', error: 'Empty verification image.' };
   }
 
-  const fastModels = [BUILT_IN_GEMINI_FALLBACK_MODEL, BUILT_IN_GEMINI_MODEL];
-  for (const modelName of fastModels) {
+  const attempts = [
+    { model: BUILT_IN_GEMINI_MODEL, thinking: ThinkingLevel.MINIMAL },
+    { model: BUILT_IN_GEMINI_MODEL, thinking: ThinkingLevel.LOW },
+  ];
+
+  for (const cfg of attempts) {
     try {
-      const apiPromise = ai.models.generateContent({
-        model: modelName,
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType,
-                data: cleanBase64,
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: cfg.model,
+          contents: {
+            parts: [
+              {
+                inlineData: {
+                  mimeType,
+                  data: cleanBase64,
+                },
               },
-            },
-            {
-              text: 'Read the verification/CAPTCHA characters shown in this eMaktab login image. Ignore noise dots/lines and return ONLY the exact characters with no spaces.',
-            },
-          ],
-        },
-        config: {
-          temperature: 0,
-          maxOutputTokens: 48,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              code: {
-                type: Type.STRING,
-                description: 'Exact alphanumeric verification code characters without spaces.',
+              {
+                text: 'Read the verification/CAPTCHA characters shown in this eMaktab login image. Ignore noise dots/lines and return ONLY the exact characters with no spaces.',
               },
-              confidence: {
-                type: Type.STRING,
-                description: 'high, medium, or low',
-              },
-            },
-            required: ['code', 'confidence'],
+            ],
           },
-        },
-      });
+          config: {
+            temperature: 0,
+            maxOutputTokens: 64,
+            thinkingConfig: { thinkingLevel: cfg.thinking },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                code: {
+                  type: Type.STRING,
+                  description: 'Exact alphanumeric verification code characters without spaces.',
+                },
+                confidence: {
+                  type: Type.STRING,
+                  description: 'high, medium, or low',
+                },
+              },
+              required: ['code', 'confidence'],
+            },
+          },
+        }),
+        8500,
+        'CAPTCHA reader timeout',
+      );
 
-      const response = await Promise.race([
-        apiPromise,
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('CAPTCHA reader timeout')), 8500),
-        ),
-      ]);
-
-      const raw = (response.text || '').trim();
+      const raw = (response.text || '')
+        .replace(/```json\s*/gi, '')
+        .replace(/```\s*/g, '')
+        .trim();
       if (!raw) continue;
-      const parsed = JSON.parse(raw) as { code?: string; confidence?: string };
+      let parsed: { code?: string; confidence?: string } = {};
+      try {
+        parsed = JSON.parse(raw) as { code?: string; confidence?: string };
+      } catch {
+        const directMatch = raw.match(/[a-zA-Z0-9]{3,10}/);
+        if (directMatch) parsed = { code: directMatch[0], confidence: 'medium' };
+      }
       const cleanedCode = (parsed.code || '').replace(/[^a-zA-Z0-9]/g, '').trim();
       if (cleanedCode.length >= 2 && cleanedCode.length <= 12) {
         return {
@@ -161,7 +183,7 @@ export async function readVerificationCodeWithGemini(
         };
       }
     } catch {
-      // Try fallback model
+      // Retry with next config
     }
   }
 
@@ -563,44 +585,50 @@ export async function generateExecutionPlanWithGemini(params: {
     accountContext: params.sanitizedContext,
   });
 
-  const candidateModels = [BUILT_IN_GEMINI_MODEL, BUILT_IN_GEMINI_FALLBACK_MODEL];
+  const candidateModels = Array.from(
+    new Set([BUILT_IN_GEMINI_MODEL, BUILT_IN_GEMINI_FALLBACK_MODEL]),
+  );
   let lastError: unknown = null;
 
   for (let i = 0; i < candidateModels.length; i++) {
     const modelName = candidateModels[i];
     try {
-      const response = await ai.models.generateContent({
-        model: modelName,
-        contents: userContent,
-        config: {
-          systemInstruction: systemPrompt,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              summary: { type: Type.STRING },
-              requiresConfirmation: { type: Type.BOOLEAN },
-              steps: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    id: { type: Type.STRING },
-                    title: { type: Type.STRING },
-                    action: { type: Type.STRING },
-                    target: { type: Type.STRING },
-                    requiresConfirmation: { type: Type.BOOLEAN },
-                    rationale: { type: Type.STRING },
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: modelName,
+          contents: userContent,
+          config: {
+            systemInstruction: systemPrompt,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                summary: { type: Type.STRING },
+                requiresConfirmation: { type: Type.BOOLEAN },
+                steps: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      id: { type: Type.STRING },
+                      title: { type: Type.STRING },
+                      action: { type: Type.STRING },
+                      target: { type: Type.STRING },
+                      requiresConfirmation: { type: Type.BOOLEAN },
+                      rationale: { type: Type.STRING },
+                    },
+                    required: ['id', 'title', 'action', 'requiresConfirmation', 'rationale'],
                   },
-                  required: ['id', 'title', 'action', 'requiresConfirmation', 'rationale'],
                 },
               },
+              required: ['summary', 'requiresConfirmation', 'steps'],
             },
-            required: ['summary', 'requiresConfirmation', 'steps'],
           },
-        },
-      });
+        }),
+        9500,
+        'Gemini planner timeout',
+      );
 
       const rawContent = response.text;
       if (rawContent) {
@@ -615,7 +643,6 @@ export async function generateExecutionPlanWithGemini(params: {
       }
     } catch (err) {
       lastError = err;
-      await new Promise((r) => setTimeout(r, 450));
     }
   }
 
@@ -776,19 +803,25 @@ export async function generateCompletionReportWithGemini(params: {
     return formatDeterministicReport(params.language, params.observations);
   }
 
-  for (const modelName of [BUILT_IN_GEMINI_MODEL, BUILT_IN_GEMINI_FALLBACK_MODEL]) {
+  for (const modelName of Array.from(
+    new Set([BUILT_IN_GEMINI_MODEL, BUILT_IN_GEMINI_FALLBACK_MODEL]),
+  )) {
     try {
-      const response = await ai.models.generateContent({
-        model: modelName,
-        contents: JSON.stringify({
-          command: params.prompt,
-          observations: params.observations,
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: modelName,
+          contents: JSON.stringify({
+            command: params.prompt,
+            observations: params.observations,
+          }),
+          config: {
+            systemInstruction: buildReportSystemInstruction(params.language),
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
         }),
-        config: {
-          systemInstruction: buildReportSystemInstruction(params.language),
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      });
+        9000,
+        'Gemini report timeout',
+      );
       if (response.text?.trim()) {
         return response.text.trim();
       }

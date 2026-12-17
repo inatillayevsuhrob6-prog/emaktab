@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -115,6 +115,12 @@ export function ApiSettingsView({
   const [savingAutomation, setSavingAutomation] = useState(false);
   const [automationSaved, setAutomationSaved] = useState(false);
 
+  useEffect(() => {
+    if (groqSettings?.selectedModel) {
+      setSelectedModel(groqSettings.selectedModel);
+    }
+  }, [groqSettings?.selectedModel]);
+
   const handleUpdateAutomation = async (patch: Partial<AutomationSettings>) => {
     setSavingAutomation(true);
     setAutomationSaved(false);
@@ -125,6 +131,8 @@ export function ApiSettingsView({
       });
       setAutomationSaved(true);
       setTimeout(() => setAutomationSaved(false), 2600);
+    } catch {
+      // Handled via parent toast
     } finally {
       setSavingAutomation(false);
     }
@@ -509,6 +517,8 @@ export function SecuritySettingsView({
                   ...automationSettings,
                   autoSolveCaptcha: !automationSettings.autoSolveCaptcha,
                 });
+              } catch {
+                // Handled via parent toast
               } finally {
                 setTogglingAuto(false);
               }

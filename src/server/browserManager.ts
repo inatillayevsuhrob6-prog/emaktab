@@ -457,7 +457,7 @@ class BrowserSessionManager extends EventEmitter {
       if (
         speed >= 4 &&
         resourceType === 'image' &&
-        !url.includes('login.emaktab.uz') &&
+        !url.includes('emaktab.uz') &&
         !/captcha|kaptcha|verify|secur|code|logo/i.test(url)
       ) {
         return route.abort().catch(() => {});
@@ -611,7 +611,7 @@ class BrowserSessionManager extends EventEmitter {
   ): Promise<void> {
     await Promise.all([
       session.page
-        .waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 7000 })
+        .waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 14000 })
         .catch(() => {}),
       submitBtn.click(),
     ]);
@@ -619,25 +619,44 @@ class BrowserSessionManager extends EventEmitter {
     await session.page
       .waitForFunction(
         () => {
+          const isElVisible = (el: Element | null): boolean => {
+            if (!el) return false;
+            const r = (el as HTMLElement).getBoundingClientRect();
+            const st = window.getComputedStyle(el);
+            return (
+              r.width > 0 &&
+              r.height > 0 &&
+              st.display !== 'none' &&
+              st.visibility !== 'hidden'
+            );
+          };
+
           const hasNav =
             document.querySelectorAll(
               'a[href*="marks"], a[href*="diary"], a[href*="kundalik"], a[href*="schedule"], a[href*="lessons"], a[href*="schools"]',
             ).length > 0;
           const bodyLen = (document.body?.innerText || '').trim().length;
-          return (
-            (hasNav && bodyLen > 100) ||
-            Boolean(
-              document.querySelector(
-                'input[name="Captcha.Input"], .field-validation-error, .validation-summary-errors',
-              ),
-            )
+          if (hasNav && bodyLen > 100) return true;
+
+          if (isElVisible(document.querySelector('input[name="Captcha.Input"]'))) {
+            return true;
+          }
+
+          const errEls = document.querySelectorAll(
+            '.message, .error, .login__error, .field-validation-error, .validation-summary-errors',
           );
+          for (const errEl of errEls) {
+            if (isElVisible(errEl) && (errEl.textContent || '').trim().length > 2) {
+              return true;
+            }
+          }
+          return false;
         },
         undefined,
-        { timeout: scaledWait(2400, session.speedMultiplier, 900) },
+        { timeout: scaledWait(3400, session.speedMultiplier, 1600) },
       )
       .catch(() => {});
-    await session.page.waitForTimeout(scaledWait(120, session.speedMultiplier, 25));
+    await session.page.waitForTimeout(scaledWait(140, session.speedMultiplier, 40));
   }
 
   private async refreshCaptchaImage(session: ManagedSession): Promise<boolean> {
@@ -724,7 +743,10 @@ class BrowserSessionManager extends EventEmitter {
         const captchaInput = session.page.locator('input[name="Captcha.Input"]');
         const capCount = await captchaInput.count().catch(() => 0);
         const visible = capCount > 0 && (await captchaInput.isVisible().catch(() => false));
-        if (!visible) return true;
+        if (!visible) {
+          await this.evaluateAuthState(session);
+          return (session.status as SessionConnectionStatus) === 'connected';
+        }
 
         if (attempt > 1 && autoRefresh) {
           const refreshed = await this.refreshCaptchaImage(session);
@@ -796,6 +818,9 @@ class BrowserSessionManager extends EventEmitter {
           session.tempPassword = undefined;
           return true;
         }
+        if (session.status === 'error') {
+          break;
+        }
       }
 
       return session.status === 'connected';
@@ -865,12 +890,12 @@ class BrowserSessionManager extends EventEmitter {
 
       await session.page.goto('https://login.emaktab.uz/', {
         waitUntil: 'domcontentloaded',
-        timeout: 18000,
+        timeout: 25000,
       });
 
       const loginLocator = session.page.locator('input[name="login"]');
       const passLocator = session.page.locator('input[name="password"]');
-      await loginLocator.waitFor({ state: 'visible', timeout: 4500 }).catch(() => {});
+      await loginLocator.waitFor({ state: 'visible', timeout: 8000 }).catch(() => {});
 
       const loginCount = await loginLocator.count().catch(() => 0);
       const passCount = await passLocator.count().catch(() => 0);
@@ -1893,14 +1918,24 @@ class BrowserSessionManager extends EventEmitter {
       const pageErrorText = await session.page
         .evaluate(() => {
           const candidates = document.querySelectorAll(
-            '.message, .error, .field-validation-error, .validation-summary-errors, [class*="error"]',
+            '.message, .error, .login__error, .field-validation-error, .validation-summary-errors, [class*="error"]',
           );
           const texts: string[] = [];
           candidates.forEach((el) => {
-            const t = el.textContent?.trim();
-            if (t && t.length > 2) texts.push(t);
+            const rect = (el as HTMLElement).getBoundingClientRect();
+            const style = window.getComputedStyle(el);
+            if (
+              rect.width <= 0 ||
+              rect.height <= 0 ||
+              style.display === 'none' ||
+              style.visibility === 'hidden'
+            ) {
+              return;
+            }
+            const txt = el.textContent?.trim();
+            if (txt && txt.length > 2) texts.push(txt);
           });
-          return texts.slice(0, 3).join(' · ');
+          return Array.from(new Set(texts)).slice(0, 3).join(' · ');
         })
         .catch(() => '');
 
